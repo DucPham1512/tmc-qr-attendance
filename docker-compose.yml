@@ -1,0 +1,15 @@
+# Optional: PostgreSQL for the outbox and attendance tables (ADR-04).
+# Unit tests and the demo run with in-memory repositories and do not need it.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tmc
+      POSTGRES_PASSWORD: tmc
+      POSTGRES_DB: tmc
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

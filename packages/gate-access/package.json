@@ -1,0 +1,11 @@
+{
+  "name": "@tmc/gate-access",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AccessPolicyEngine, IAccessRule chain, anti-passback, GateAccessHandler",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tmc/domain": "*" }
+}

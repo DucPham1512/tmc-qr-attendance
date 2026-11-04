@@ -1,0 +1,28 @@
+{
+  "name": "tmc-qr-attendance",
+  "private": true,
+  "type": "module",
+  "description": "Group 9 (CO3017) - QR attendance and access control system for TMC: check-in flow implementation",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "concurrently -n api,kiosk,qr -c blue,green,magenta \"npm run dev -w @tmc/site-api\" \"npm run dev -w @tmc/kiosk\" \"npm run dev -w @tmc/employee-qr\"",
+    "dev:api": "npm run dev -w @tmc/site-api",
+    "dev:kiosk": "npm run dev -w @tmc/kiosk",
+    "dev:qr": "npm run dev -w @tmc/employee-qr",
+    "demo": "npm run demo -w @tmc/site-api",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build -w @tmc/kiosk -w @tmc/employee-qr",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.12.0",
+    "concurrently": "^10.0.6",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

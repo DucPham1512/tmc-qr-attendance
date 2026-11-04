@@ -1,0 +1,11 @@
+{
+  "name": "@tmc/event-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Outbox IEventPublisher, in-memory broker, relay with retry, dead-letter queue",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tmc/domain": "*" }
+}

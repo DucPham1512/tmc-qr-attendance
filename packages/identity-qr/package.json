@@ -1,0 +1,11 @@
+{
+  "name": "@tmc/identity-qr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dynamic QR: token generator (phone mock) and gate-side validator, issue/revoke",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tmc/domain": "*", "@noble/ed25519": "^3.2.0" }
+}
