@@ -1,6 +1,6 @@
 // Ports to infrastructure that Gate Access and the consumers depend on (DIP, report 8.2.1).
 // Implementations live in their own modules and are chosen in the composition root.
-import type { AccessEvent } from "./access-event.ts";
+import type { DomainEvent } from "./access-event.ts";
 import type { Anomaly, Severity } from "./reasons.ts";
 import type { EmployeeId, EventId, GateId } from "./shared.ts";
 
@@ -51,25 +51,32 @@ export interface ITurnstileAdapter {
 
 export interface PublishResult {
   readonly eventId: EventId;
-  /** DUPLICATE: an event with this ID was already stored (kiosk retried the same scan). */
+  /**
+   * DUPLICATE: an event with this ID AND the same content was already stored (the kiosk retried
+   * the same scan). The same ID with different content is never a DUPLICATE: see IEventPublisher.
+   */
   readonly status: "STORED" | "DUPLICATE";
 }
 
 /**
  * Site cell: outbox row in the same transaction as the decision. Edge node: signed local journal.
- * Throws only on an infrastructure failure; the caller then must not unlock the gate (event first, P4).
+ * Publishes the AccessEvent before the unlock (event first, P4), then the PassageEvent once the
+ * turnstile outcome is known.
+ * Throws on an infrastructure failure, and also when an event with the same ID but different
+ * content is already stored (a reused nonce). In both cases the caller must not unlock the gate.
  */
 export interface IEventPublisher {
-  publish(event: AccessEvent): Promise<PublishResult>;
+  publish(event: DomainEvent): Promise<PublishResult>;
 }
 
 /**
- * A consumer of access events (Attendance, Audit, alerting).
- * Delivery is at-least-once, so `handle` must be idempotent on `event.eventId`.
+ * A consumer of domain events (Attendance, Audit, alerting).
+ * Delivery is at-least-once and unordered, so `handle` must be idempotent on `event.eventId`, and a
+ * PassageEvent may arrive before its AccessEvent.
  * Resolving acknowledges the message; throwing makes the broker retry and finally dead-letter it.
  */
 export interface IAccessEventHandler {
-  handle(event: AccessEvent): Promise<void>;
+  handle(event: DomainEvent): Promise<void>;
 }
 
 // ---------- Security alerts (FR-7.2) ----------

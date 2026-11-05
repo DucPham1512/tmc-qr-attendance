@@ -2,7 +2,7 @@
 //   ICredentialValidator -> gate path        ICredentialIssuer -> portal / HR
 //   ICredentialStore     -> read-only lookups (central DB, site read model, edge signed cache)
 import { DenyReason } from "./reasons.ts";
-import { DomainError, err, ok, Policy, type CredentialId, type EmployeeId, type Result } from "./shared.ts";
+import { err, ok, Policy, type CredentialId, type EmployeeId, type Result } from "./shared.ts";
 
 export const CredentialStatus = {
   ACTIVE: "ACTIVE",
@@ -48,6 +48,21 @@ export interface IssuedCredential {
   readonly secretKey: string;
 }
 
+// ---------- Business failures (returned, never thrown) ----------
+
+/** Why a status change was refused. */
+export type CredentialTransitionError =
+  | { readonly code: "ALREADY_REVOKED"; readonly credentialId: CredentialId }
+  | {
+      readonly code: "NOT_ACTIVE" | "NOT_SUSPENDED";
+      readonly credentialId: CredentialId;
+      readonly status: CredentialStatus;
+    };
+
+export type RevokeError = CredentialTransitionError | { readonly code: "CREDENTIAL_NOT_FOUND"; readonly credentialId: CredentialId };
+
+export type IssueError = { readonly code: "EMPLOYEE_NOT_FOUND" | "EMPLOYEE_INACTIVE"; readonly employeeId: EmployeeId };
+
 // ---------- Rules on a single credential ----------
 
 /** Why this credential cannot be used at `at`, or `null` if it can. */
@@ -62,31 +77,40 @@ export function credentialDenyReason(credential: Credential, at: Date): DenyReas
   }
 }
 
-export function revokeCredential(credential: Credential, at: Date, reason: string): Result<Credential, DomainError> {
+/** Allowed from ACTIVE and SUSPENDED (a suspended credential can still be revoked for good). */
+export function revokeCredential(
+  credential: Credential,
+  at: Date,
+  reason: string,
+): Result<Credential, CredentialTransitionError> {
   if (credential.status === CredentialStatus.REVOKED) {
-    return err(new DomainError("ALREADY_REVOKED", `credential ${credential.id} is already revoked`));
+    return err({ code: "ALREADY_REVOKED", credentialId: credential.id });
   }
   return ok({ ...credential, status: CredentialStatus.REVOKED, revokedAt: at, statusReason: reason });
 }
 
-export function suspendCredential(credential: Credential, reason: string): Result<Credential, DomainError> {
+export function suspendCredential(credential: Credential, reason: string): Result<Credential, CredentialTransitionError> {
   if (credential.status !== CredentialStatus.ACTIVE) {
-    return err(new DomainError("NOT_ACTIVE", `credential ${credential.id} is ${credential.status}, not ACTIVE`));
+    return err({ code: "NOT_ACTIVE", credentialId: credential.id, status: credential.status });
   }
   return ok({ ...credential, status: CredentialStatus.SUSPENDED, statusReason: reason });
 }
 
-export function reinstateCredential(credential: Credential): Result<Credential, DomainError> {
+export function reinstateCredential(credential: Credential): Result<Credential, CredentialTransitionError> {
   if (credential.status !== CredentialStatus.SUSPENDED) {
-    return err(new DomainError("NOT_SUSPENDED", `credential ${credential.id} is ${credential.status}, not SUSPENDED`));
+    return err({ code: "NOT_SUSPENDED", credentialId: credential.id, status: credential.status });
   }
   const { statusReason: _dropped, ...rest } = credential;
   return ok({ ...rest, status: CredentialStatus.ACTIVE });
 }
 
-/** ADR-03: a credential cache older than 72 h must not be used; the gate stays locked (fail-secure). */
+/**
+ * ADR-03: a credential cache older than 72 h must not be used; the gate stays locked (fail-secure).
+ * A snapshot dated further in the future than the clock-skew tolerance is also refused.
+ */
 export function isSnapshotFresh(dataAsOf: Date, now: Date): boolean {
-  return now.getTime() - dataAsOf.getTime() <= Policy.CREDENTIAL_SNAPSHOT_MAX_AGE_MS;
+  const age = now.getTime() - dataAsOf.getTime();
+  return age >= -Policy.CLOCK_SKEW_TOLERANCE_MS && age <= Policy.CREDENTIAL_SNAPSHOT_MAX_AGE_MS;
 }
 
 // ---------- Ports ----------
@@ -102,8 +126,8 @@ export interface ICredentialValidator {
 
 /** Credential lifecycle for HR and administrators (UC-05, UC-06). */
 export interface ICredentialIssuer {
-  issue(employeeId: EmployeeId): Promise<Result<IssuedCredential, DomainError>>;
-  revoke(credentialId: CredentialId, reason: string): Promise<Result<Credential, DomainError>>;
+  issue(employeeId: EmployeeId): Promise<Result<IssuedCredential, IssueError>>;
+  revoke(credentialId: CredentialId, reason: string): Promise<Result<Credential, RevokeError>>;
 }
 
 /**

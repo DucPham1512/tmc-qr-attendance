@@ -38,6 +38,10 @@ describe("makeEventId", () => {
     expect(() => makeEventId("", "n")).toThrow(DomainError);
     expect(() => makeEventId("g", " ")).toThrow(DomainError);
   });
+
+  it("rejects ':' in the gate ID so two scans cannot share an ID", () => {
+    expect(() => makeEventId("a:b", "c")).toThrow(DomainError);
+  });
 });
 
 describe("gate rules", () => {
@@ -55,13 +59,14 @@ describe("gate rules", () => {
 
 describe("access decisions", () => {
   it("builds a granted decision with the gate-generated event ID", () => {
-    const decision = grantAccess({ scan, at, employeeId: "emp-001", direction: Direction.IN });
+    const decision = grantAccess({ scan, at, employeeId: "emp-001", credentialId: "cred-1", direction: Direction.IN });
     expect(decision).toEqual({
       eventId: "BD-G01:n-123",
       gateId: "BD-G01",
       outcome: "GRANTED",
       reason: null,
       employeeId: "emp-001",
+      credentialId: "cred-1",
       direction: "IN",
       anomalies: [],
       decidedAt: at,
@@ -74,7 +79,15 @@ describe("access decisions", () => {
     expect(decision.outcome).toBe("DENIED");
     expect(decision.reason).toBe("QR_REPLAYED");
     expect(decision.employeeId).toBeNull();
+    expect(decision.credentialId).toBeNull();
     expect(decision.anomalies).toEqual([anomaly]);
+  });
+
+  it("does not compile a grant without an employee and a credential", () => {
+    // @ts-expect-error credentialId is required on a grant
+    grantAccess({ scan, at, employeeId: "emp-001" });
+    // @ts-expect-error employeeId is required on a grant
+    grantAccess({ scan, at, credentialId: "cred-1" });
   });
 
   it("offers rule result helpers", () => {

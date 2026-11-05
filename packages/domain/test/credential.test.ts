@@ -59,7 +59,26 @@ describe("credential lifecycle (UC-06)", () => {
       expect(reinstated.value.statusReason).toBeUndefined();
     }
 
-    expect(reinstateCredential({ ...active, status: CredentialStatus.REVOKED }).ok).toBe(false);
+    const notSuspended = reinstateCredential({ ...active, status: CredentialStatus.REVOKED });
+    expect(notSuspended).toEqual({
+      ok: false,
+      error: { code: "NOT_SUSPENDED", credentialId: "cred-1", status: "REVOKED" },
+    });
+  });
+
+  it("revokes a suspended credential (intended: suspension can end in revocation)", () => {
+    const suspended = suspendCredential(active, "investigation");
+    if (!suspended.ok) throw new Error("setup failed");
+    const revoked = revokeCredential(suspended.value, now, "confirmed misuse");
+    expect(revoked.ok && revoked.value.status).toBe("REVOKED");
+  });
+
+  it("returns lifecycle failures as values, not DomainError instances", () => {
+    const result = suspendCredential({ ...active, status: CredentialStatus.SUSPENDED }, "again");
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "NOT_ACTIVE", credentialId: "cred-1", status: "SUSPENDED" },
+    });
   });
 });
 
@@ -68,5 +87,11 @@ describe("isSnapshotFresh (ADR-03)", () => {
     const h72 = 72 * 60 * 60 * 1000;
     expect(isSnapshotFresh(new Date(now.getTime() - h72), now)).toBe(true);
     expect(isSnapshotFresh(new Date(now.getTime() - h72 - 1), now)).toBe(false);
+  });
+
+  it("refuses a snapshot dated beyond the clock-skew tolerance in the future", () => {
+    const skew = 5 * 60 * 1000;
+    expect(isSnapshotFresh(new Date(now.getTime() + skew), now)).toBe(true);
+    expect(isSnapshotFresh(new Date(now.getTime() + skew + 1), now)).toBe(false);
   });
 });

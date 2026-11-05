@@ -1,6 +1,6 @@
 // ATTENDANCE entity (ERD 5.5, FR-3) and the Attendance ports, split by client (ISP):
 //   IAttendanceRecorder -> event consumer      IAttendanceQuery -> Reporting / HR export
-import type { AccessEvent } from "./access-event.ts";
+import type { AccessEvent, PassageEvent } from "./access-event.ts";
 import type { Direction } from "./gate.ts";
 import { DomainError, Policy, type EmployeeId, type EventId, type GateId } from "./shared.ts";
 
@@ -28,8 +28,14 @@ export type RecordResult =
   | { readonly status: "IGNORED"; readonly eventId: EventId; readonly reason: string };
 
 export interface IAttendanceRecorder {
-  /** Idempotent on `event.eventId`. Denied events are IGNORED, not recorded. */
+  /** Idempotent on `event.eventId`. Denied events are IGNORED, not recorded. A granted event is recorded CONFIRMED. */
   record(event: AccessEvent): Promise<RecordResult>;
+  /**
+   * Applies the turnstile outcome to the record of `event.accessEventId`, idempotent on `event.eventId`.
+   * PASSED keeps the record CONFIRMED; NOT_PASSED and UNLOCK_FAILED set it to UNFULFILLED.
+   * If that record does not exist yet (events can arrive out of order), throws so the broker retries.
+   */
+  resolvePassage(event: PassageEvent): Promise<RecordResult>;
 }
 
 export interface IAttendanceQuery {

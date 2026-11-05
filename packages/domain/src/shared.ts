@@ -54,6 +54,8 @@ export const Policy = {
   PASSAGE_TIMEOUT_MS: 10_000,
   /** ADR-03: a credential snapshot older than 72 h is refused (fail-secure). */
   CREDENTIAL_SNAPSHOT_MAX_AGE_MS: 72 * 60 * 60 * 1_000,
+  /** How far in the future a timestamp from another node may be before it is treated as invalid. */
+  CLOCK_SKEW_TOLERANCE_MS: 5 * 60 * 1_000,
   /** Both factories are in Vietnam (UTC+7); attendance months are cut in local time. */
   FACTORY_UTC_OFFSET_MINUTES: 7 * 60,
 } as const;
