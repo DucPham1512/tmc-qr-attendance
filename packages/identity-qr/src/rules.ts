@@ -98,8 +98,15 @@ export class InMemoryReplayCache implements IReplayCache {
 
 /**
  * A dynamic token works once. The token is consumed as soon as this rule runs (fail-secure: even if a
- * later rule denies, the same QR cannot be tried again). A retry of the SAME scan (same gateId + scanNonce)
- * is not a replay, so a kiosk retry after a network hiccup still gets the same answer.
+ * later rule denies, the same QR cannot be tried again).
+ *
+ * A retry of the SAME scan (same gateId + scanNonce) is not counted as a replay, but that alone does NOT
+ * make a retry get the same answer: the other rules run again and can decide differently (after a grant,
+ * anti-passback sees the employee as already inside and denies). Gate Access must therefore not re-run
+ * the rule chain for a retry. It answers with the decision already stored under
+ * makeEventId(gateId, scanNonce) (IEventPublisher.findStored, added with the event pipeline, PR #2), and
+ * runs the rules only when nothing is stored yet. SAME_SCAN covers the remaining case: a retry that
+ * arrives after this rule ran but before the decision was stored.
  */
 export class ReplayRule implements IAccessRule {
   readonly name = "replay";
