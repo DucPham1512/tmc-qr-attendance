@@ -64,9 +64,16 @@ export interface PublishResult {
  * turnstile outcome is known.
  * Throws on an infrastructure failure, and also when an event with the same ID but different
  * content is already stored (a reused nonce). In both cases the caller must not unlock the gate.
+ *
+ * Retried scans: Gate Access calls `findStored(makeEventId(gateId, scanNonce))` BEFORE running any
+ * rules, and answers with the stored decision when there is one. Deciding again would produce a
+ * different event (a new `occurredAt`, or a different outcome such as anti-passback denying the retry)
+ * and be rejected as a conflict.
  */
 export interface IEventPublisher {
   publish(event: DomainEvent): Promise<PublishResult>;
+  /** The event already stored under this ID, or `null`. Throws only on an infrastructure failure. */
+  findStored(eventId: EventId): Promise<DomainEvent | null>;
 }
 
 /**

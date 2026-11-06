@@ -3,8 +3,10 @@
 // outbox: a lost connection to the broker delays delivery but cannot lose the event.
 import {
   DomainError,
+  fromEventMessage,
   toEventMessage,
   type DomainEvent,
+  type EventId,
   type IClock,
   type IEventPublisher,
   type PublishResult,
@@ -41,5 +43,11 @@ export class OutboxEventPublisher implements IEventPublisher {
       "EVENT_ID_CONFLICT",
       `event ${event.eventId} is already stored with different content (reused scan nonce?)`,
     );
+  }
+
+  /** Lets Gate Access answer a retried scan with the original decision instead of deciding again. */
+  async findStored(eventId: EventId): Promise<DomainEvent | null> {
+    const row = await this.outbox.findById(eventId);
+    return row ? fromEventMessage(JSON.parse(row.payload)) : null;
   }
 }

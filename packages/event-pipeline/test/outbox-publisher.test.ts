@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DomainError, ManualClock, toEventMessage } from "@tmc/domain";
+import { DomainError, makeEventId, ManualClock, toEventMessage } from "@tmc/domain";
 import { InMemoryOutboxStore, OutboxEventPublisher, OutboxStatus, type IOutboxStore } from "@tmc/event-pipeline";
 import { accessEvent, passageEvent, T0 } from "./helpers.ts";
 
@@ -45,6 +45,26 @@ describe("OutboxEventPublisher", () => {
     await expect(publisher.publish(reused)).rejects.toThrow(DomainError);
     await expect(publisher.publish(reused)).rejects.toMatchObject({ code: "EVENT_ID_CONFLICT" });
     expect(JSON.parse((await outbox.findById("BD-G1:n-1"))!.payload).employeeId).toBe("emp-001");
+  });
+
+  it("findStored returns the stored event, so a retried scan gets the original decision", async () => {
+    const { publisher } = setup();
+    const original = accessEvent("n-1", new Date(T0));
+    await publisher.publish(original);
+
+    // Kiosk retries the same scan 1 ms later. Deciding again gives a different event and a conflict...
+    const decidedAgain = accessEvent("n-1", new Date(new Date(T0).getTime() + 1));
+    await expect(publisher.publish(decidedAgain)).rejects.toMatchObject({ code: "EVENT_ID_CONFLICT" });
+
+    // ...so Gate Access looks it up first and answers from what was stored.
+    const stored = await publisher.findStored(makeEventId("BD-G1", "n-1"));
+    expect(stored).toEqual(original);
+    expect(await publisher.publish(stored!)).toEqual({ eventId: "BD-G1:n-1", status: "DUPLICATE" });
+  });
+
+  it("findStored returns null for a scan that was never decided", async () => {
+    const { publisher } = setup();
+    expect(await publisher.findStored("BD-G1:unknown")).toBeNull();
   });
 
   it("lets an outbox failure propagate, so Gate Access keeps the gate locked", async () => {
