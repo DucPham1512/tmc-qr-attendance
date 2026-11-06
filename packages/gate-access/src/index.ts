@@ -5,3 +5,5 @@
 
 export { GateAccessHandler, decisionOf } from "./gate-access-handler.ts";
 export type { GateAccessHandlerOptions, ScanOutcome } from "./gate-access-handler.ts";
+export { AntiPassbackRule, AntiPassbackPolicy, InMemoryPresenceStore } from "./anti-passback.ts";
+export type { AntiPassbackOptions, IPassageObserver, IPresenceStore, Presence } from "./anti-passback.ts";
