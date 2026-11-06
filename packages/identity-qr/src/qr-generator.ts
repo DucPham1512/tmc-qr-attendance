@@ -16,6 +16,33 @@ export interface GeneratedQr {
   readonly claims: QrTokenClaims;
 }
 
+/**
+ * A clock shifted by a fixed offset. The phone sets a token's `iat`/`exp` from its own clock and the gate
+ * checks them against its clock, so a phone that runs behind produces tokens the gate sees as already
+ * expired (30 s behind: rejected for part of every refresh cycle; 60 s behind: always). The gate stays
+ * strict on purpose (loosening `exp` would also lengthen how long a photographed QR works). Instead the
+ * employee QR page reads the server time once and corrects the phone clock with this class.
+ */
+export class OffsetClock implements IClock {
+  constructor(
+    private readonly base: IClock,
+    /** Added to `base.now()`: server time minus phone time. */
+    readonly offsetMs: number,
+  ) {}
+
+  /** Clock that agrees with `serverNow`, measured when `phoneNow` was read from `base`. */
+  static syncedTo(base: IClock, serverNow: Date, phoneNow: Date = base.now()): OffsetClock {
+    return new OffsetClock(base, serverNow.getTime() - phoneNow.getTime());
+  }
+
+  now(): Date {
+    return new Date(this.base.now().getTime() + this.offsetMs);
+  }
+}
+
+/**
+ * Pass a clock synced to the server (OffsetClock.syncedTo), not the raw phone clock: see OffsetClock.
+ */
 export class DynamicQrGenerator {
   constructor(
     private readonly credential: PhoneCredential,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DenyReason, Policy } from "@tmc/domain";
-import { encodeQrToken, parseQrToken, QrPolicy } from "@tmc/identity-qr";
+import { DenyReason, ManualClock, Policy } from "@tmc/domain";
+import { DynamicQrGenerator, encodeQrToken, OffsetClock, parseQrToken, QrPolicy } from "@tmc/identity-qr";
 import { etc, keygenAsync } from "@noble/ed25519";
 import { enrolledPhone } from "./helpers.ts";
 
@@ -137,6 +137,25 @@ describe("DynamicQrValidator — refused tokens", () => {
     const tooFarAhead = await phone.generate();
     const result = await validator.validate(tooFarAhead.payload, gateNow);
     expect(!result.ok && result.error.reason).toBe(DenyReason.QR_EXPIRED);
+  });
+
+  it("accepts tokens from a phone 40 s behind once its clock is synced to the server", async () => {
+    const { validator, clock: gateClock, credential, secretKey } = await enrolledPhone();
+    const phoneClock = new ManualClock(new Date(gateClock.now().getTime() - 40_000)); // phone runs 40 s slow
+    const phoneCredential = { credentialId: credential.id, employeeId: credential.employeeId, secretKey };
+
+    const raw = new DynamicQrGenerator(phoneCredential, phoneClock);
+    const synced = new DynamicQrGenerator(phoneCredential, OffsetClock.syncedTo(phoneClock, gateClock.now()));
+    const rawQr = await raw.generate();
+    const syncedQr = await synced.generate();
+
+    // The code has been on screen for a full refresh interval when the employee reaches the gate.
+    gateClock.advance(QrPolicy.REFRESH_INTERVAL_MS);
+    phoneClock.advance(QrPolicy.REFRESH_INTERVAL_MS);
+
+    const rawResult = await validator.validate(rawQr.payload, gateClock.now());
+    expect(!rawResult.ok && rawResult.error.reason).toBe(DenyReason.QR_EXPIRED);
+    expect((await validator.validate(syncedQr.payload, gateClock.now())).ok).toBe(true);
   });
 
   it("refuses a correctly signed token whose validity window is longer than policy allows", async () => {

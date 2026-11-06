@@ -17,7 +17,10 @@ export const QrPolicy = {
   REFRESH_INTERVAL_MS: 30_000,
   /** The gate refuses tokens whose own validity window is longer than this (a phone cannot mint long-lived QRs). */
   MAX_TOKEN_WINDOW_MS: 60_000,
-  /** Tolerated drift of the phone clock ahead of the gate clock. */
+  /**
+   * Tolerated drift of the phone clock ahead of the gate clock. A phone clock BEHIND the gate is not
+   * tolerated here (it would extend a token's life); the generator corrects it with OffsetClock.
+   */
   PHONE_CLOCK_SKEW_MS: 30_000,
   /** Longer payloads are rejected before any parsing. */
   MAX_PAYLOAD_LENGTH: 1_024,
