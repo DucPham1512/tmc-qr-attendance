@@ -46,6 +46,35 @@ describe("CredentialIssuer.issue (enrolment)", () => {
   });
 });
 
+describe("CredentialIssuer.issue: atomic swap", () => {
+  it("two enrolments at the same time leave exactly one ACTIVE credential", async () => {
+    const { issuer, credentials } = await enrolledPhone();
+
+    const [a, b] = await Promise.all([issuer.issue("emp-001"), issuer.issue("emp-001")]);
+    expect(a.ok && b.ok).toBe(true);
+
+    const active = (await credentials.findByEmployee("emp-001")).filter((c) => c.status === CredentialStatus.ACTIVE);
+    expect(active).toHaveLength(1);
+  });
+
+  it("keeps the old credential when storing the new one fails", async () => {
+    const { issuer, credentials, credential: old } = await enrolledPhone();
+    credentials.replaceActive = async () => {
+      throw new Error("database down");
+    };
+
+    await expect(issuer.issue("emp-001")).rejects.toThrow("database down");
+    expect((await credentials.findById(old.id))?.status).toBe(CredentialStatus.ACTIVE);
+  });
+
+  it("refuses to store a credential that is not ACTIVE", async () => {
+    const { credentials, credential } = await enrolledPhone();
+    await expect(
+      credentials.replaceActive({ ...credential, id: "cred-x", status: CredentialStatus.SUSPENDED }, new Date(), "x"),
+    ).rejects.toThrow(/ACTIVE/);
+  });
+});
+
 describe("CredentialIssuer.revoke (UC-06)", () => {
   it("revokes and records when and why", async () => {
     const { issuer, credentials, credential, clock } = await enrolledPhone();

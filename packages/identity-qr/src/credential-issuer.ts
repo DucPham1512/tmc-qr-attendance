@@ -44,20 +44,16 @@ export class CredentialIssuer implements ICredentialIssuer {
   /**
    * Enrols a new phone key pair. One usable credential per employee: issuing a new one (new or lost phone)
    * revokes the previous ACTIVE/SUSPENDED credentials, so an old phone can no longer open a gate.
+   * The key is generated first and the swap is one atomic repository call (replaceActive), so a failure
+   * cannot leave the employee locked out, and two issues at once cannot leave two working phones.
    */
   async issue(employeeId: EmployeeId): Promise<Result<IssuedCredential, IssueError>> {
     const employee = await this.employees.findById(employeeId);
     if (!employee) return err({ code: "EMPLOYEE_NOT_FOUND", employeeId });
     if (!isEmployeeActive(employee)) return err({ code: "EMPLOYEE_INACTIVE", employeeId });
 
-    const now = this.clock.now();
-    for (const previous of await this.credentials.findByEmployee(employeeId)) {
-      if (previous.status === CredentialStatus.REVOKED) continue;
-      const revoked = revokeCredential(previous, now, "superseded by a new credential");
-      if (revoked.ok) await this.credentials.save(revoked.value);
-    }
-
     const { secretKey, publicKey } = await keygenAsync();
+    const now = this.clock.now();
     const credential: Credential = {
       id: this.newCredentialId(),
       employeeId,
@@ -66,7 +62,7 @@ export class CredentialIssuer implements ICredentialIssuer {
       issuedAt: now,
       expiresAt: new Date(now.getTime() + this.validityMs),
     };
-    await this.credentials.save(credential);
+    await this.credentials.replaceActive(credential, now, "superseded by a new credential");
     return ok({ credential, secretKey: etc.bytesToHex(secretKey) });
   }
 

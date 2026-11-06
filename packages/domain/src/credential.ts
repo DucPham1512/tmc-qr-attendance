@@ -144,4 +144,12 @@ export interface ICredentialStore {
 
 export interface ICredentialRepository extends ICredentialStore {
   save(credential: Credential): Promise<void>;
+  /**
+   * Enrolment swap, as ONE atomic operation: revokes every non-revoked credential of
+   * `credential.employeeId` (with `revokedAt` and `reason`) and stores `credential`, which must be ACTIVE.
+   * Atomic means no reader ever sees the employee with zero or two usable credentials, and concurrent
+   * calls for the same employee leave exactly one ACTIVE credential (the last one to run).
+   * A PostgreSQL version runs it in one transaction holding a lock on the employee's row.
+   */
+  replaceActive(credential: Credential, revokedAt: Date, reason: string): Promise<void>;
 }
