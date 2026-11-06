@@ -6,7 +6,7 @@ import { accessEvent, IdempotentAttendanceFake, passageEvent, T0 } from "./helpe
 
 describe("in-memory event pipeline", () => {
   it("delivers a check-in (access + passage) to the consumer", async () => {
-    const pipeline = createInMemoryEventPipeline(new ManualClock(T0));
+    const pipeline = createInMemoryEventPipeline(new ManualClock(T0), { queues: ["attendance"] });
     const attendance = new IdempotentAttendanceFake();
     pipeline.broker.subscribe("attendance", attendance);
 
@@ -19,7 +19,7 @@ describe("in-memory event pipeline", () => {
   });
 
   it("duplicate delivery of the same event produces only one record (demo scenario 4)", async () => {
-    const pipeline = createInMemoryEventPipeline(new ManualClock(T0));
+    const pipeline = createInMemoryEventPipeline(new ManualClock(T0), { queues: ["attendance"] });
     const attendance = new IdempotentAttendanceFake();
     pipeline.broker.subscribe("attendance", attendance);
 
@@ -34,7 +34,7 @@ describe("in-memory event pipeline", () => {
 
   it("copes with a passage event that arrives before its access event", async () => {
     const clock = new ManualClock(T0);
-    const pipeline = createInMemoryEventPipeline(clock);
+    const pipeline = createInMemoryEventPipeline(clock, { queues: ["attendance"] });
     const attendance = new IdempotentAttendanceFake();
     pipeline.broker.subscribe("attendance", attendance);
 
@@ -54,9 +54,21 @@ describe("in-memory event pipeline", () => {
     expect(pipeline.broker.deadLetters("attendance")).toHaveLength(0);
   });
 
+  it("delivers events the gate published before Attendance subscribed (startup order)", async () => {
+    const pipeline = createInMemoryEventPipeline(new ManualClock(T0), { queues: ["attendance"] });
+    await pipeline.publisher.publish(accessEvent());
+    await pipeline.flush();
+    expect(await pipeline.outbox.countByStatus()).toEqual({ PENDING: 0, PUBLISHED: 1 });
+
+    const attendance = new IdempotentAttendanceFake();
+    pipeline.broker.subscribe("attendance", attendance);
+    await pipeline.flush();
+    expect(attendance.records.size).toBe(1);
+  });
+
   it("an outage between gate and broker delays events but loses none", async () => {
     const clock = new ManualClock(T0);
-    const pipeline = createInMemoryEventPipeline(clock);
+    const pipeline = createInMemoryEventPipeline(clock, { queues: ["attendance"] });
     const attendance = new IdempotentAttendanceFake();
     pipeline.broker.subscribe("attendance", attendance);
 

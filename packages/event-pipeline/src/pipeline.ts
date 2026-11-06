@@ -21,10 +21,17 @@ export interface InMemoryEventPipeline {
   stop(): void;
 }
 
-export function createInMemoryEventPipeline(clock: IClock, retry: RetryPolicy = DEFAULT_RETRY_POLICY): InMemoryEventPipeline {
+export interface EventPipelineOptions {
+  /** One durable queue per consumer, declared before anything is published (e.g. ["attendance", "audit"]). */
+  readonly queues: readonly string[];
+  readonly retry?: RetryPolicy;
+}
+
+export function createInMemoryEventPipeline(clock: IClock, options: EventPipelineOptions): InMemoryEventPipeline {
+  const retry = options.retry ?? DEFAULT_RETRY_POLICY;
   const outbox = new InMemoryOutboxStore();
   const publisher = new OutboxEventPublisher(outbox, clock);
-  const broker = new InMemoryBroker(clock, retry);
+  const broker = new InMemoryBroker(clock, { queues: options.queues, retry });
   const relay = new OutboxRelay(outbox, broker, clock, { retry });
 
   return {

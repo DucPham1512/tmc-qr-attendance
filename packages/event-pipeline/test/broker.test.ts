@@ -7,7 +7,7 @@ const retry: RetryPolicy = { maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 1_000
 
 function setup() {
   const clock = new ManualClock(T0);
-  return { clock, broker: new InMemoryBroker(clock, retry) };
+  return { clock, broker: new InMemoryBroker(clock, { queues: ["attendance", "audit"], retry }) };
 }
 
 const message = (nonce = "n-1"): DomainEventMessage => toEventMessage(accessEvent(nonce));
@@ -107,10 +107,36 @@ describe("InMemoryBroker", () => {
     expect(broker.requeueDeadLetter("attendance", "BD-G1:n-1")).toBe(false);
   });
 
-  it("rejects duplicate subscription names and unknown subscriptions", () => {
+  it("rejects a second consumer on the same queue and unknown queues", () => {
     const { broker } = setup();
     broker.subscribe("attendance", new RecordingHandler());
     expect(() => broker.subscribe("attendance", new RecordingHandler())).toThrow();
+    expect(() => broker.subscribe("nobody", new RecordingHandler())).toThrow();
     expect(() => broker.pending("nobody")).toThrow();
+  });
+
+  it("keeps a message published before the consumer subscribes and delivers it once", async () => {
+    const { broker } = setup();
+    await broker.publish(message());
+    expect(await broker.dispatchOnce()).toEqual({ delivered: 0, retried: 0, deadLettered: 0 });
+    expect(broker.pending("attendance")).toBe(1);
+
+    const attendance = new RecordingHandler();
+    broker.subscribe("attendance", attendance);
+    await broker.dispatchOnce();
+    await broker.dispatchOnce();
+    expect(attendance.deliveries).toHaveLength(1);
+  });
+
+  it("a queue declared later receives messages published from then on", async () => {
+    const { broker } = setup();
+    broker.declareQueue("alerts");
+    await broker.publish(message());
+    expect(broker.pending("alerts")).toBe(1);
+  });
+
+  it("refuses messages when no queue is declared, so the relay keeps them PENDING", async () => {
+    const broker = new InMemoryBroker(new ManualClock(T0), { queues: [] });
+    await expect(broker.publish(message())).rejects.toBeInstanceOf(BrokerUnavailableError);
   });
 });

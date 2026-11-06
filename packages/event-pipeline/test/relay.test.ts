@@ -15,7 +15,7 @@ function setup() {
   const clock = new ManualClock(T0);
   const outbox = new InMemoryOutboxStore();
   const publisher = new OutboxEventPublisher(outbox, clock);
-  const broker = new InMemoryBroker(clock);
+  const broker = new InMemoryBroker(clock, { queues: ["attendance"] });
   const consumer = new RecordingHandler();
   broker.subscribe("attendance", consumer);
   const relay = new OutboxRelay(outbox, broker, clock);

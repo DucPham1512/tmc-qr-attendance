@@ -1,5 +1,7 @@
-// In-memory stand-in for the message broker (RabbitMQ in the design). Each subscription has its own queue,
-// retry schedule and dead-letter queue, like a fan-out exchange bound to one queue per consumer.
+// In-memory stand-in for the message broker (RabbitMQ in the design). Each consumer has its own queue,
+// retry schedule and dead-letter queue, like a fan-out exchange bound to one durable queue per consumer.
+// Queues are declared when the broker is created, so a message published before its consumer subscribes
+// waits in the queue instead of being lost.
 // Delivery is at-least-once and not ordered: consumers must be idempotent on eventId (IAccessEventHandler).
 import {
   fromEventMessage,
@@ -31,6 +33,13 @@ export interface DeadLetter {
   readonly deadAt: Date;
 }
 
+export interface BrokerOptions {
+  /** Durable queues, one per consumer (e.g. "attendance", "audit"). Messages wait here until a handler subscribes. */
+  readonly queues: readonly string[];
+  /** Default retry policy for consumers; `subscribe` can override it per queue. */
+  readonly retry?: RetryPolicy;
+}
+
 export interface DispatchReport {
   readonly delivered: number;
   readonly retried: number;
@@ -46,8 +55,9 @@ interface QueuedMessage {
 
 interface Subscription {
   readonly name: string;
-  readonly handler: IAccessEventHandler;
-  readonly retry: RetryPolicy;
+  /** `undefined` until a consumer subscribes; messages keep queuing meanwhile. */
+  handler: IAccessEventHandler | undefined;
+  retry: RetryPolicy;
   queue: QueuedMessage[];
   readonly deadLetters: DeadLetter[];
 }
@@ -58,15 +68,31 @@ export class InMemoryBroker implements IMessageBroker {
   private dispatching = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
+  private readonly defaultRetry: RetryPolicy;
+
   constructor(
     private readonly clock: IClock,
-    private readonly defaultRetry: RetryPolicy = DEFAULT_RETRY_POLICY,
-  ) {}
+    options: BrokerOptions,
+  ) {
+    this.defaultRetry = options.retry ?? DEFAULT_RETRY_POLICY;
+    for (const name of options.queues) this.declareQueue(name);
+  }
 
-  /** Registers a consumer with its own queue. Only messages published afterwards reach it. */
+  /**
+   * Declares a durable queue (operator action when a new consumer is added). It receives every message
+   * published from now on, even before a handler subscribes. Declaring an existing queue does nothing.
+   */
+  declareQueue(name: string): void {
+    if (this.subscriptions.has(name)) return;
+    this.subscriptions.set(name, { name, handler: undefined, retry: this.defaultRetry, queue: [], deadLetters: [] });
+  }
+
+  /** Attaches a consumer to a declared queue. Messages already waiting there are delivered on the next dispatch. */
   subscribe(name: string, handler: IAccessEventHandler, retry: RetryPolicy = this.defaultRetry): void {
-    if (this.subscriptions.has(name)) throw new Error(`subscription "${name}" already exists`);
-    this.subscriptions.set(name, { name, handler, retry, queue: [], deadLetters: [] });
+    const sub = this.get(name);
+    if (sub.handler) throw new Error(`queue "${name}" already has a consumer`);
+    sub.handler = handler;
+    sub.retry = retry;
   }
 
   /** Simulates a lost connection to the broker (issue 1 of the assignment). */
@@ -76,6 +102,8 @@ export class InMemoryBroker implements IMessageBroker {
 
   async publish(message: DomainEventMessage): Promise<void> {
     if (!this.available) throw new BrokerUnavailableError("broker unreachable");
+    // Accepting a message that no queue holds would let the relay mark it PUBLISHED and lose it.
+    if (this.subscriptions.size === 0) throw new BrokerUnavailableError("no queues declared");
     const payload = JSON.stringify(message);
     const now = this.clock.now().getTime();
     for (const sub of this.subscriptions.values()) {
@@ -95,6 +123,8 @@ export class InMemoryBroker implements IMessageBroker {
     let deadLettered = 0;
     try {
       for (const sub of this.subscriptions.values()) {
+        const handler = sub.handler;
+        if (!handler) continue; // no consumer yet: messages stay queued
         const now = this.clock.now();
         const due = sub.queue.filter((m) => m.nextAttemptAt <= now.getTime());
         sub.queue = sub.queue.filter((m) => m.nextAttemptAt > now.getTime());
@@ -110,7 +140,7 @@ export class InMemoryBroker implements IMessageBroker {
           }
 
           try {
-            await sub.handler.handle(event);
+            await handler.handle(event);
             delivered++;
           } catch (error) {
             const attempts = message.attempts + 1;
@@ -162,7 +192,7 @@ export class InMemoryBroker implements IMessageBroker {
 
   private get(name: string): Subscription {
     const sub = this.subscriptions.get(name);
-    if (!sub) throw new Error(`unknown subscription "${name}"`);
+    if (!sub) throw new Error(`unknown queue "${name}" (declare it first)`);
     return sub;
   }
 
