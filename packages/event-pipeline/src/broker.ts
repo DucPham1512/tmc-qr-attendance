@@ -1,0 +1,179 @@
+// In-memory stand-in for the message broker (RabbitMQ in the design). Each subscription has its own queue,
+// retry schedule and dead-letter queue, like a fan-out exchange bound to one queue per consumer.
+// Delivery is at-least-once and not ordered: consumers must be idempotent on eventId (IAccessEventHandler).
+import {
+  fromEventMessage,
+  type DomainEvent,
+  type DomainEventMessage,
+  type EventId,
+  type IAccessEventHandler,
+  type IClock,
+} from "@tmc/domain";
+import { DEFAULT_RETRY_POLICY, describeError, retryDelayMs, type RetryPolicy } from "./retry.ts";
+
+/** What the relay needs from a broker. A RabbitMQ adapter would implement the same port. */
+export interface IMessageBroker {
+  /** Resolves once the broker has accepted the message. Throws when the broker cannot be reached. */
+  publish(message: DomainEventMessage): Promise<void>;
+}
+
+export class BrokerUnavailableError extends Error {
+  override readonly name = "BrokerUnavailableError";
+}
+
+export interface DeadLetter {
+  readonly subscription: string;
+  readonly eventId: EventId | null;
+  /** Raw message text, kept so an operator can inspect and requeue it. */
+  readonly payload: string;
+  readonly attempts: number;
+  readonly lastError: string;
+  readonly deadAt: Date;
+}
+
+export interface DispatchReport {
+  readonly delivered: number;
+  readonly retried: number;
+  readonly deadLettered: number;
+}
+
+interface QueuedMessage {
+  readonly eventId: EventId | null;
+  readonly payload: string;
+  readonly attempts: number;
+  readonly nextAttemptAt: number;
+}
+
+interface Subscription {
+  readonly name: string;
+  readonly handler: IAccessEventHandler;
+  readonly retry: RetryPolicy;
+  queue: QueuedMessage[];
+  readonly deadLetters: DeadLetter[];
+}
+
+export class InMemoryBroker implements IMessageBroker {
+  private readonly subscriptions = new Map<string, Subscription>();
+  private available = true;
+  private dispatching = false;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(
+    private readonly clock: IClock,
+    private readonly defaultRetry: RetryPolicy = DEFAULT_RETRY_POLICY,
+  ) {}
+
+  /** Registers a consumer with its own queue. Only messages published afterwards reach it. */
+  subscribe(name: string, handler: IAccessEventHandler, retry: RetryPolicy = this.defaultRetry): void {
+    if (this.subscriptions.has(name)) throw new Error(`subscription "${name}" already exists`);
+    this.subscriptions.set(name, { name, handler, retry, queue: [], deadLetters: [] });
+  }
+
+  /** Simulates a lost connection to the broker (issue 1 of the assignment). */
+  setAvailable(available: boolean): void {
+    this.available = available;
+  }
+
+  async publish(message: DomainEventMessage): Promise<void> {
+    if (!this.available) throw new BrokerUnavailableError("broker unreachable");
+    const payload = JSON.stringify(message);
+    const now = this.clock.now().getTime();
+    for (const sub of this.subscriptions.values()) {
+      sub.queue.push({ eventId: message.eventId, payload, attempts: 0, nextAttemptAt: now });
+    }
+  }
+
+  /**
+   * Delivers every due message once to its consumer. Resolve = ack; throw = retry later with backoff,
+   * dead-letter after `maxAttempts`. A message that cannot be parsed is dead-lettered at once (poison message).
+   */
+  async dispatchOnce(): Promise<DispatchReport> {
+    if (this.dispatching) return { delivered: 0, retried: 0, deadLettered: 0 };
+    this.dispatching = true;
+    let delivered = 0;
+    let retried = 0;
+    let deadLettered = 0;
+    try {
+      for (const sub of this.subscriptions.values()) {
+        const now = this.clock.now();
+        const due = sub.queue.filter((m) => m.nextAttemptAt <= now.getTime());
+        sub.queue = sub.queue.filter((m) => m.nextAttemptAt > now.getTime());
+
+        for (const message of due) {
+          let event: DomainEvent;
+          try {
+            event = fromEventMessage(JSON.parse(message.payload));
+          } catch (error) {
+            sub.deadLetters.push(this.deadLetter(sub, message, message.attempts + 1, error));
+            deadLettered++;
+            continue;
+          }
+
+          try {
+            await sub.handler.handle(event);
+            delivered++;
+          } catch (error) {
+            const attempts = message.attempts + 1;
+            if (attempts >= sub.retry.maxAttempts) {
+              sub.deadLetters.push(this.deadLetter(sub, message, attempts, error));
+              deadLettered++;
+            } else {
+              sub.queue.push({ ...message, attempts, nextAttemptAt: now.getTime() + retryDelayMs(sub.retry, attempts) });
+              retried++;
+            }
+          }
+        }
+      }
+    } finally {
+      this.dispatching = false;
+    }
+    return { delivered, retried, deadLettered };
+  }
+
+  /** Messages waiting (including those waiting for a retry) in one subscription's queue. */
+  pending(subscription: string): number {
+    return this.get(subscription).queue.length;
+  }
+
+  deadLetters(subscription: string): readonly DeadLetter[] {
+    return [...this.get(subscription).deadLetters];
+  }
+
+  /** Operator action after fixing the cause: moves a dead letter back to the queue with a fresh attempt count. */
+  requeueDeadLetter(subscription: string, eventId: EventId): boolean {
+    const sub = this.get(subscription);
+    const index = sub.deadLetters.findIndex((d) => d.eventId === eventId);
+    if (index < 0) return false;
+    const [dead] = sub.deadLetters.splice(index, 1);
+    sub.queue.push({ eventId, payload: dead!.payload, attempts: 0, nextAttemptAt: this.clock.now().getTime() });
+    return true;
+  }
+
+  /** Runs dispatchOnce every `intervalMs` (for the running app; tests call dispatchOnce directly). */
+  start(intervalMs = 100): void {
+    this.stop();
+    this.timer = setInterval(() => void this.dispatchOnce(), intervalMs);
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private get(name: string): Subscription {
+    const sub = this.subscriptions.get(name);
+    if (!sub) throw new Error(`unknown subscription "${name}"`);
+    return sub;
+  }
+
+  private deadLetter(sub: Subscription, message: QueuedMessage, attempts: number, error: unknown): DeadLetter {
+    return {
+      subscription: sub.name,
+      eventId: message.eventId,
+      payload: message.payload,
+      attempts,
+      lastError: describeError(error),
+      deadAt: this.clock.now(),
+    };
+  }
+}
