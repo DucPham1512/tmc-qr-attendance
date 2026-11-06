@@ -1,15 +1,17 @@
 // Access rules owned by Identity & QR, plugged into the Gate Access rule chain (IAccessRule, OCP).
-// Suggested chain order: RevocationRule -> ReplayRule -> anti-passback.
+// Suggested chain order: RevocationRule -> EmployeeStatusRule -> ReplayRule -> anti-passback.
 import {
   AnomalyType,
   credentialDenyReason,
   CredentialStatus,
   DenyReason,
+  isEmployeeActive,
   makeEventId,
   RuleResults,
   type AccessContext,
   type EventId,
   type IAccessRule,
+  type IEmployeeRepository,
   type RuleResult,
 } from "@tmc/domain";
 
@@ -24,6 +26,26 @@ export class RevocationRule implements IAccessRule {
       return RuleResults.deny(reason, { type: AnomalyType.REVOKED_CREDENTIAL_SCAN, detail: credential.statusReason });
     }
     return RuleResults.deny(reason);
+  }
+}
+
+/**
+ * Refuses scans by employees who are not ACTIVE (terminated, on leave...), even when their credential
+ * was never revoked. Employee status is otherwise checked only at enrolment, so without this rule a
+ * terminated employee's phone keeps opening the gate until the credential expires (fail-secure).
+ * An unknown employee is refused too. Under ADR-08 the site cell's Employee holds only a pseudonymous
+ * ID and a status, so this lookup needs no personal data.
+ */
+export class EmployeeStatusRule implements IAccessRule {
+  readonly name = "employee-status";
+
+  constructor(private readonly employees: Pick<IEmployeeRepository, "findById">) {}
+
+  async evaluate({ credential }: AccessContext): Promise<RuleResult> {
+    // credential.employeeId, not claims.employeeId: the validator has already checked that they match.
+    const employee = await this.employees.findById(credential.employeeId);
+    if (employee && isEmployeeActive(employee)) return RuleResults.allow();
+    return RuleResults.deny(DenyReason.EMPLOYEE_INACTIVE);
   }
 }
 

@@ -6,6 +6,7 @@
 //   DynamicQrValidator   ICredentialValidator: format, signature, validity window
 //   CredentialIssuer     ICredentialIssuer: enrol a phone key pair, revoke
 //   RevocationRule       IAccessRule: revoked / suspended / expired credential
+//   EmployeeStatusRule   IAccessRule: employee is not ACTIVE (terminated, on leave)
 //   ReplayRule           IAccessRule: a token works once (with IReplayCache)
 
 export { QR_TOKEN_VERSION, QrPolicy, encodeQrToken, parseQrToken, verifyQrSignature, MalformedQrError } from "./qr-token.ts";
@@ -17,5 +18,5 @@ export type { QrValidatorOptions } from "./qr-validator.ts";
 export { CredentialIssuer } from "./credential-issuer.ts";
 export type { CredentialIssuerOptions } from "./credential-issuer.ts";
 export { InMemoryCredentialRepository, InMemoryEmployeeRepository } from "./in-memory-repositories.ts";
-export { RevocationRule, ReplayRule, InMemoryReplayCache } from "./rules.ts";
+export { RevocationRule, EmployeeStatusRule, ReplayRule, InMemoryReplayCache } from "./rules.ts";
 export type { IReplayCache, ReplayCheck } from "./rules.ts";

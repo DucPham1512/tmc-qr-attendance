@@ -3,6 +3,7 @@ import {
   AnomalyType,
   CredentialStatus,
   DenyReason,
+  EmployeeStatus,
   GateMode,
   GateStatus,
   Factory,
@@ -11,8 +12,8 @@ import {
   type Gate,
   type QrClaims,
 } from "@tmc/domain";
-import { InMemoryReplayCache, QrPolicy, ReplayRule, RevocationRule } from "@tmc/identity-qr";
-import { enrolledPhone } from "./helpers.ts";
+import { EmployeeStatusRule, InMemoryReplayCache, QrPolicy, ReplayRule, RevocationRule } from "@tmc/identity-qr";
+import { activeEmployee, enrolledPhone } from "./helpers.ts";
 
 const gate: Gate = {
   id: "BD-G1",
@@ -64,6 +65,37 @@ describe("RevocationRule", () => {
 
     const expired = await rule.evaluate(context(credential, claims, credential.expiresAt));
     expect(expired).toEqual({ kind: "DENY", reason: DenyReason.CREDENTIAL_EXPIRED });
+  });
+});
+
+describe("EmployeeStatusRule", () => {
+  it("allows an active employee", async () => {
+    const { credential, claims, clock, employees } = await verifiedScan();
+    const rule = new EmployeeStatusRule(employees);
+    expect(await rule.evaluate(context(credential, claims, clock.now()))).toEqual({ kind: "ALLOW" });
+  });
+
+  it("denies a terminated employee whose credential was never revoked", async () => {
+    const { credential, claims, clock, employees } = await verifiedScan();
+    await employees.save({ ...activeEmployee, status: EmployeeStatus.TERMINATED });
+    const rule = new EmployeeStatusRule(employees);
+
+    // The credential alone still looks fine...
+    expect(await new RevocationRule().evaluate(context(credential, claims, clock.now()))).toEqual({ kind: "ALLOW" });
+    // ...but the employee is no longer allowed in.
+    expect(await rule.evaluate(context(credential, claims, clock.now()))).toEqual({
+      kind: "DENY",
+      reason: DenyReason.EMPLOYEE_INACTIVE,
+    });
+  });
+
+  it("denies a credential whose employee is unknown", async () => {
+    const { credential, claims, clock } = await verifiedScan();
+    const rule = new EmployeeStatusRule({ findById: async () => null });
+    expect(await rule.evaluate(context(credential, claims, clock.now()))).toMatchObject({
+      kind: "DENY",
+      reason: DenyReason.EMPLOYEE_INACTIVE,
+    });
   });
 });
 
