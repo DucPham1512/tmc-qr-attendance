@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ManualClock, toEventMessage, type DomainEventMessage } from "@tmc/domain";
 import { BrokerUnavailableError, InMemoryBroker, type RetryPolicy } from "@tmc/event-pipeline";
+import type { DomainEvent, IAccessEventHandler } from "@tmc/domain";
 import { accessEvent, RecordingHandler, T0 } from "./helpers.ts";
 
 const retry: RetryPolicy = { maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 1_000 };
@@ -133,6 +134,33 @@ describe("InMemoryBroker", () => {
     broker.declareQueue("alerts");
     await broker.publish(message());
     expect(broker.pending("alerts")).toBe(1);
+  });
+
+  it("a consumer that never finishes does not stop the others, and its message is retried", async () => {
+    const clock = new ManualClock(T0);
+    const broker = new InMemoryBroker(clock, { queues: ["audit", "attendance"], retry, handlerTimeoutMs: 20 });
+    const hung: IAccessEventHandler = { handle: (_event: DomainEvent) => new Promise<void>(() => {}) };
+    broker.subscribe("audit", hung); // dispatched first
+    const attendance = new RecordingHandler();
+    broker.subscribe("attendance", attendance);
+
+    await broker.publish(message("n-1"));
+    expect(await broker.dispatchOnce()).toEqual({ delivered: 1, retried: 1, deadLettered: 0 });
+    expect(attendance.deliveries).toHaveLength(1);
+    expect(broker.pending("audit")).toBe(1); // back in its queue, not lost
+
+    await broker.publish(message("n-2"));
+    await broker.dispatchOnce(); // later rounds keep working for attendance
+    expect(attendance.deliveries).toHaveLength(2);
+
+    for (let i = 0; i < retry.maxAttempts; i++) {
+      clock.advance(retry.maxDelayMs);
+      await broker.dispatchOnce();
+    }
+    expect(broker.deadLetters("audit").map((d) => d.lastError)).toEqual([
+      expect.stringContaining("HandlerTimeoutError"),
+      expect.stringContaining("HandlerTimeoutError"),
+    ]);
   });
 
   it("refuses messages when no queue is declared, so the relay keeps them PENDING", async () => {

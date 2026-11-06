@@ -38,7 +38,20 @@ export interface BrokerOptions {
   readonly queues: readonly string[];
   /** Default retry policy for consumers; `subscribe` can override it per queue. */
   readonly retry?: RetryPolicy;
+  /**
+   * Longest a consumer may take for one message. A handler that has not settled by then counts as a
+   * failure (retry, then dead-letter), so a hung database call cannot hold the message forever.
+   */
+  readonly handlerTimeoutMs?: number;
 }
+
+export const DEFAULT_HANDLER_TIMEOUT_MS = 5_000;
+
+export class HandlerTimeoutError extends Error {
+  override readonly name = "HandlerTimeoutError";
+}
+
+const EMPTY_REPORT: DispatchReport = { delivered: 0, retried: 0, deadLettered: 0 };
 
 export interface DispatchReport {
   readonly delivered: number;
@@ -60,21 +73,24 @@ interface Subscription {
   retry: RetryPolicy;
   queue: QueuedMessage[];
   readonly deadLetters: DeadLetter[];
+  /** One flag per queue: a slow consumer only delays its own queue. */
+  dispatching: boolean;
 }
 
 export class InMemoryBroker implements IMessageBroker {
   private readonly subscriptions = new Map<string, Subscription>();
   private available = true;
-  private dispatching = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   private readonly defaultRetry: RetryPolicy;
+  private readonly handlerTimeoutMs: number;
 
   constructor(
     private readonly clock: IClock,
     options: BrokerOptions,
   ) {
     this.defaultRetry = options.retry ?? DEFAULT_RETRY_POLICY;
+    this.handlerTimeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
     for (const name of options.queues) this.declareQueue(name);
   }
 
@@ -84,7 +100,7 @@ export class InMemoryBroker implements IMessageBroker {
    */
   declareQueue(name: string): void {
     if (this.subscriptions.has(name)) return;
-    this.subscriptions.set(name, { name, handler: undefined, retry: this.defaultRetry, queue: [], deadLetters: [] });
+    this.subscriptions.set(name, { name, handler: undefined, retry: this.defaultRetry, queue: [], deadLetters: [], dispatching: false });
   }
 
   /** Attaches a consumer to a declared queue. Messages already waiting there are delivered on the next dispatch. */
@@ -112,52 +128,82 @@ export class InMemoryBroker implements IMessageBroker {
   }
 
   /**
-   * Delivers every due message once to its consumer. Resolve = ack; throw = retry later with backoff,
-   * dead-letter after `maxAttempts`. A message that cannot be parsed is dead-lettered at once (poison message).
+   * Delivers every due message once to its consumer. Resolve = ack; throw or time out = retry later with
+   * backoff, dead-letter after `maxAttempts`. A message that cannot be parsed is dead-lettered at once
+   * (poison message). Queues are dispatched independently, so one slow consumer does not delay the others.
    */
   async dispatchOnce(): Promise<DispatchReport> {
-    if (this.dispatching) return { delivered: 0, retried: 0, deadLettered: 0 };
-    this.dispatching = true;
+    const reports = await Promise.all([...this.subscriptions.values()].map((sub) => this.dispatchQueue(sub)));
+    return reports.reduce(
+      (sum, r) => ({
+        delivered: sum.delivered + r.delivered,
+        retried: sum.retried + r.retried,
+        deadLettered: sum.deadLettered + r.deadLettered,
+      }),
+      EMPTY_REPORT,
+    );
+  }
+
+  private async dispatchQueue(sub: Subscription): Promise<DispatchReport> {
+    const handler = sub.handler;
+    if (!handler || sub.dispatching) return EMPTY_REPORT; // no consumer yet, or still busy with the last round
+    sub.dispatching = true;
     let delivered = 0;
     let retried = 0;
     let deadLettered = 0;
     try {
-      for (const sub of this.subscriptions.values()) {
-        const handler = sub.handler;
-        if (!handler) continue; // no consumer yet: messages stay queued
-        const now = this.clock.now();
-        const due = sub.queue.filter((m) => m.nextAttemptAt <= now.getTime());
-        sub.queue = sub.queue.filter((m) => m.nextAttemptAt > now.getTime());
+      const now = this.clock.now();
+      const due = sub.queue.filter((m) => m.nextAttemptAt <= now.getTime());
+      sub.queue = sub.queue.filter((m) => m.nextAttemptAt > now.getTime());
 
-        for (const message of due) {
-          let event: DomainEvent;
-          try {
-            event = fromEventMessage(JSON.parse(message.payload));
-          } catch (error) {
-            sub.deadLetters.push(this.deadLetter(sub, message, message.attempts + 1, error));
+      for (const message of due) {
+        let event: DomainEvent;
+        try {
+          event = fromEventMessage(JSON.parse(message.payload));
+        } catch (error) {
+          sub.deadLetters.push(this.deadLetter(sub, message, message.attempts + 1, error));
+          deadLettered++;
+          continue;
+        }
+
+        try {
+          await this.withTimeout(handler.handle(event), sub.name);
+          delivered++;
+        } catch (error) {
+          const attempts = message.attempts + 1;
+          if (attempts >= sub.retry.maxAttempts) {
+            sub.deadLetters.push(this.deadLetter(sub, message, attempts, error));
             deadLettered++;
-            continue;
-          }
-
-          try {
-            await handler.handle(event);
-            delivered++;
-          } catch (error) {
-            const attempts = message.attempts + 1;
-            if (attempts >= sub.retry.maxAttempts) {
-              sub.deadLetters.push(this.deadLetter(sub, message, attempts, error));
-              deadLettered++;
-            } else {
-              sub.queue.push({ ...message, attempts, nextAttemptAt: now.getTime() + retryDelayMs(sub.retry, attempts) });
-              retried++;
-            }
+          } else {
+            sub.queue.push({ ...message, attempts, nextAttemptAt: now.getTime() + retryDelayMs(sub.retry, attempts) });
+            retried++;
           }
         }
       }
     } finally {
-      this.dispatching = false;
+      sub.dispatching = false;
     }
     return { delivered, retried, deadLettered };
+  }
+
+  /**
+   * Real wall-clock timer, not the injected IClock: it guards against a promise that never settles.
+   * A handler that finishes after its timeout has been retried may run twice, which consumers already
+   * tolerate (idempotent on eventId).
+   */
+  private async withTimeout(work: Promise<void>, queue: string): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new HandlerTimeoutError(`consumer "${queue}" did not finish within ${this.handlerTimeoutMs} ms`)),
+        this.handlerTimeoutMs,
+      );
+    });
+    try {
+      await Promise.race([work, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Messages waiting (including those waiting for a retry) in one subscription's queue. */

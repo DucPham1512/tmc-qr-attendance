@@ -11,7 +11,7 @@ export type { OutboxRecord, IOutboxStore } from "./outbox-store.ts";
 export { OutboxEventPublisher } from "./outbox-publisher.ts";
 export { OutboxRelay } from "./relay.ts";
 export type { RelayOptions, RelayReport } from "./relay.ts";
-export { InMemoryBroker, BrokerUnavailableError } from "./broker.ts";
+export { InMemoryBroker, BrokerUnavailableError, HandlerTimeoutError, DEFAULT_HANDLER_TIMEOUT_MS } from "./broker.ts";
 export type { IMessageBroker, BrokerOptions, DeadLetter, DispatchReport } from "./broker.ts";
 export { DEFAULT_RETRY_POLICY, retryDelayMs } from "./retry.ts";
 export type { RetryPolicy } from "./retry.ts";
