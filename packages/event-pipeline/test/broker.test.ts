@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ManualClock, toEventMessage, type DomainEventMessage } from "@tmc/domain";
-import { BrokerUnavailableError, InMemoryBroker, type RetryPolicy } from "@tmc/event-pipeline";
+import { BrokerUnavailableError, DEFAULT_CONSUMER_RETRY, InMemoryBroker, retryDelayMs, type RetryPolicy } from "@tmc/event-pipeline";
 import type { DomainEvent, IAccessEventHandler } from "@tmc/domain";
 import { accessEvent, RecordingHandler, T0 } from "./helpers.ts";
 
@@ -161,6 +161,35 @@ describe("InMemoryBroker", () => {
       expect.stringContaining("HandlerTimeoutError"),
       expect.stringContaining("HandlerTimeoutError"),
     ]);
+  });
+
+  it("with the default policy, a consumer database outage of a few seconds does not dead-letter events", async () => {
+    const clock = new ManualClock(T0);
+    const broker = new InMemoryBroker(clock, { queues: ["attendance"] });
+    const recoversAt = new Date(T0).getTime() + 4_000;
+    const deliveries: DomainEvent[] = [];
+    broker.subscribe("attendance", {
+      async handle(event) {
+        if (clock.now().getTime() < recoversAt) throw new Error("database restarting");
+        deliveries.push(event);
+      },
+    });
+
+    await broker.publish(message());
+    for (let i = 0; i < 80; i++) {
+      // every 100 ms for 8 s, like the running app's poller
+      await broker.dispatchOnce();
+      clock.advance(100);
+    }
+    expect(broker.deadLetters("attendance")).toHaveLength(0);
+    expect(deliveries).toHaveLength(1);
+  });
+
+  it("the default consumer policy dead-letters only after about 4 minutes of failures", () => {
+    const delays = Array.from({ length: DEFAULT_CONSUMER_RETRY.maxAttempts - 1 }, (_, i) =>
+      retryDelayMs(DEFAULT_CONSUMER_RETRY, i + 1),
+    );
+    expect(delays.reduce((a, b) => a + b, 0)).toBe(243_000);
   });
 
   it("refuses messages when no queue is declared, so the relay keeps them PENDING", async () => {

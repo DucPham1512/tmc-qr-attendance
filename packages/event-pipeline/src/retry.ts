@@ -1,7 +1,7 @@
 // Retry timing shared by the outbox relay (outbox -> broker) and the broker (broker -> consumer).
 
 export interface RetryPolicy {
-  /** Delivery attempts before a message is dead-lettered. The relay ignores it: the outbox never drops an event. */
+  /** Delivery attempts before a message is dead-lettered. The relay never gives up (the outbox never drops an event). */
   readonly maxAttempts: number;
   /** Delay after the first failure; doubles after each further failure. */
   readonly baseDelayMs: number;
@@ -9,10 +9,22 @@ export interface RetryPolicy {
   readonly maxDelayMs: number;
 }
 
-export const DEFAULT_RETRY_POLICY: RetryPolicy = {
-  maxAttempts: 5,
+/** Outbox -> broker: short delays so events flow soon after the broker returns, and no limit. */
+export const DEFAULT_RELAY_RETRY: RetryPolicy = {
+  maxAttempts: Number.POSITIVE_INFINITY,
   baseDelayMs: 200,
   maxDelayMs: 5_000,
+};
+
+/**
+ * Broker -> consumer: long enough to ride out a database restart or failover. Delays 1, 2, 4, 8, 16, 32,
+ * 60, 60, 60 s, so a message is dead-lettered only after about 4 minutes of failures. The dead-letter
+ * queue is for messages that can never succeed, not for short outages.
+ */
+export const DEFAULT_CONSUMER_RETRY: RetryPolicy = {
+  maxAttempts: 10,
+  baseDelayMs: 1_000,
+  maxDelayMs: 60_000,
 };
 
 /** Exponential backoff: 200, 400, 800, ... ms, capped at maxDelayMs. `attempts` counts failures so far (>= 1). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ManualClock } from "@tmc/domain";
 import {
-  DEFAULT_RETRY_POLICY,
+  DEFAULT_RELAY_RETRY,
   InMemoryBroker,
   InMemoryOutboxStore,
   OutboxEventPublisher,
@@ -24,7 +24,7 @@ function setup() {
 
 describe("retryDelayMs", () => {
   it("doubles from the base delay and stops at the cap", () => {
-    const delays = [1, 2, 3, 4, 5, 6, 7].map((n) => retryDelayMs(DEFAULT_RETRY_POLICY, n));
+    const delays = [1, 2, 3, 4, 5, 6, 7].map((n) => retryDelayMs(DEFAULT_RELAY_RETRY, n));
     expect(delays).toEqual([200, 400, 800, 1_600, 3_200, 5_000, 5_000]);
   });
 });
@@ -62,14 +62,14 @@ describe("OutboxRelay", () => {
 
     // Still down after the backoff: attempts keep growing, nothing is dropped.
     for (let i = 0; i < 10; i++) {
-      clock.advance(DEFAULT_RETRY_POLICY.maxDelayMs);
+      clock.advance(DEFAULT_RELAY_RETRY.maxDelayMs);
       await relay.runOnce();
     }
     expect((await outbox.findById("BD-G1:n-1"))?.attempts).toBe(11);
     expect(await outbox.countByStatus()).toEqual({ PENDING: 2, PUBLISHED: 0 });
 
     broker.setAvailable(true);
-    clock.advance(DEFAULT_RETRY_POLICY.maxDelayMs);
+    clock.advance(DEFAULT_RELAY_RETRY.maxDelayMs);
     expect(await relay.runOnce()).toEqual({ published: 2, failed: 0 });
     await broker.dispatchOnce();
     expect(consumer.deliveries).toHaveLength(2);
@@ -82,7 +82,7 @@ describe("OutboxRelay", () => {
     await relay.runOnce();
     broker.setAvailable(true);
 
-    clock.advance(retryDelayMs(DEFAULT_RETRY_POLICY, 1) - 1);
+    clock.advance(retryDelayMs(DEFAULT_RELAY_RETRY, 1) - 1);
     expect(await relay.runOnce()).toEqual({ published: 0, failed: 0 });
     clock.advance(1);
     expect(await relay.runOnce()).toEqual({ published: 1, failed: 0 });

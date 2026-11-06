@@ -1,7 +1,12 @@
 // End-to-end through the whole pipeline: Gate Access publishes, Attendance-like consumer receives.
 import { describe, expect, it } from "vitest";
 import { ManualClock, toEventMessage } from "@tmc/domain";
-import { createInMemoryEventPipeline, DEFAULT_RETRY_POLICY, retryDelayMs } from "@tmc/event-pipeline";
+import {
+  createInMemoryEventPipeline,
+  DEFAULT_CONSUMER_RETRY,
+  DEFAULT_RELAY_RETRY,
+  retryDelayMs,
+} from "@tmc/event-pipeline";
 import { accessEvent, IdempotentAttendanceFake, passageEvent, T0 } from "./helpers.ts";
 
 describe("in-memory event pipeline", () => {
@@ -44,11 +49,11 @@ describe("in-memory event pipeline", () => {
     expect(pipeline.broker.pending("attendance")).toBe(1); // waiting for a retry
 
     await pipeline.broker.publish(toEventMessage(access));
-    clock.advance(retryDelayMs(DEFAULT_RETRY_POLICY, 1));
+    clock.advance(retryDelayMs(DEFAULT_CONSUMER_RETRY, 1));
     await pipeline.flush(); // access recorded; the passage was still ahead of it in the queue and failed once more
     expect(attendance.records.get("BD-G1:n-1")?.passed).toBe(false);
 
-    clock.advance(retryDelayMs(DEFAULT_RETRY_POLICY, 2));
+    clock.advance(retryDelayMs(DEFAULT_CONSUMER_RETRY, 2));
     await pipeline.flush();
     expect(attendance.records.get("BD-G1:n-1")?.passed).toBe(true);
     expect(pipeline.broker.deadLetters("attendance")).toHaveLength(0);
@@ -79,7 +84,7 @@ describe("in-memory event pipeline", () => {
 
     pipeline.broker.setAvailable(true);
     for (let i = 0; i < 5; i++) {
-      clock.advance(DEFAULT_RETRY_POLICY.maxDelayMs);
+      clock.advance(DEFAULT_RELAY_RETRY.maxDelayMs);
       await pipeline.flush();
     }
     expect(attendance.records.size).toBe(5);

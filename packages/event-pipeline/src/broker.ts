@@ -11,7 +11,7 @@ import {
   type IAccessEventHandler,
   type IClock,
 } from "@tmc/domain";
-import { DEFAULT_RETRY_POLICY, describeError, retryDelayMs, type RetryPolicy } from "./retry.ts";
+import { DEFAULT_CONSUMER_RETRY, describeError, retryDelayMs, type RetryPolicy } from "./retry.ts";
 
 /** What the relay needs from a broker. A RabbitMQ adapter would implement the same port. */
 export interface IMessageBroker {
@@ -36,7 +36,7 @@ export interface DeadLetter {
 export interface BrokerOptions {
   /** Durable queues, one per consumer (e.g. "attendance", "audit"). Messages wait here until a handler subscribes. */
   readonly queues: readonly string[];
-  /** Default retry policy for consumers; `subscribe` can override it per queue. */
+  /** Default retry policy for consumers (DEFAULT_CONSUMER_RETRY); `subscribe` can override it per queue. */
   readonly retry?: RetryPolicy;
   /**
    * Longest a consumer may take for one message. A handler that has not settled by then counts as a
@@ -89,7 +89,7 @@ export class InMemoryBroker implements IMessageBroker {
     private readonly clock: IClock,
     options: BrokerOptions,
   ) {
-    this.defaultRetry = options.retry ?? DEFAULT_RETRY_POLICY;
+    this.defaultRetry = options.retry ?? DEFAULT_CONSUMER_RETRY;
     this.handlerTimeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
     for (const name of options.queues) this.declareQueue(name);
   }

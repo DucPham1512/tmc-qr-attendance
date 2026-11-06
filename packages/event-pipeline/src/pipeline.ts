@@ -4,7 +4,7 @@ import { InMemoryBroker } from "./broker.ts";
 import { OutboxEventPublisher } from "./outbox-publisher.ts";
 import { InMemoryOutboxStore } from "./outbox-store.ts";
 import { OutboxRelay } from "./relay.ts";
-import { DEFAULT_RETRY_POLICY, type RetryPolicy } from "./retry.ts";
+import type { RetryPolicy } from "./retry.ts";
 
 export interface InMemoryEventPipeline {
   readonly outbox: InMemoryOutboxStore;
@@ -24,15 +24,22 @@ export interface InMemoryEventPipeline {
 export interface EventPipelineOptions {
   /** One durable queue per consumer, declared before anything is published (e.g. ["attendance", "audit"]). */
   readonly queues: readonly string[];
-  readonly retry?: RetryPolicy;
+  /** Outbox -> broker. Defaults to DEFAULT_RELAY_RETRY (no limit). */
+  readonly relayRetry?: RetryPolicy;
+  /** Broker -> consumer. Defaults to DEFAULT_CONSUMER_RETRY (about 4 minutes before dead-lettering). */
+  readonly consumerRetry?: RetryPolicy;
+  readonly handlerTimeoutMs?: number;
 }
 
 export function createInMemoryEventPipeline(clock: IClock, options: EventPipelineOptions): InMemoryEventPipeline {
-  const retry = options.retry ?? DEFAULT_RETRY_POLICY;
   const outbox = new InMemoryOutboxStore();
   const publisher = new OutboxEventPublisher(outbox, clock);
-  const broker = new InMemoryBroker(clock, { queues: options.queues, retry });
-  const relay = new OutboxRelay(outbox, broker, clock, { retry });
+  const broker = new InMemoryBroker(clock, {
+    queues: options.queues,
+    ...(options.consumerRetry && { retry: options.consumerRetry }),
+    ...(options.handlerTimeoutMs !== undefined && { handlerTimeoutMs: options.handlerTimeoutMs }),
+  });
+  const relay = new OutboxRelay(outbox, broker, clock, options.relayRetry ? { retry: options.relayRetry } : {});
 
   return {
     outbox,

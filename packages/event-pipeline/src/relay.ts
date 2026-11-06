@@ -4,7 +4,7 @@
 import type { DomainEventMessage, IClock } from "@tmc/domain";
 import type { IMessageBroker } from "./broker.ts";
 import { OutboxStatus, type IOutboxStore } from "./outbox-store.ts";
-import { DEFAULT_RETRY_POLICY, describeError, retryDelayMs, type RetryPolicy } from "./retry.ts";
+import { DEFAULT_RELAY_RETRY, describeError, retryDelayMs, type RetryPolicy } from "./retry.ts";
 
 export interface RelayOptions {
   readonly batchSize?: number;
@@ -29,7 +29,7 @@ export class OutboxRelay {
     options: RelayOptions = {},
   ) {
     this.batchSize = options.batchSize ?? 100;
-    this.retry = options.retry ?? DEFAULT_RETRY_POLICY;
+    this.retry = options.retry ?? DEFAULT_RELAY_RETRY;
   }
 
   /**

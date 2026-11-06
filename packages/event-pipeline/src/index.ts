@@ -13,7 +13,7 @@ export { OutboxRelay } from "./relay.ts";
 export type { RelayOptions, RelayReport } from "./relay.ts";
 export { InMemoryBroker, BrokerUnavailableError, HandlerTimeoutError, DEFAULT_HANDLER_TIMEOUT_MS } from "./broker.ts";
 export type { IMessageBroker, BrokerOptions, DeadLetter, DispatchReport } from "./broker.ts";
-export { DEFAULT_RETRY_POLICY, retryDelayMs } from "./retry.ts";
+export { DEFAULT_RELAY_RETRY, DEFAULT_CONSUMER_RETRY, retryDelayMs } from "./retry.ts";
 export type { RetryPolicy } from "./retry.ts";
 export { createInMemoryEventPipeline } from "./pipeline.ts";
 export type { InMemoryEventPipeline, EventPipelineOptions } from "./pipeline.ts";
