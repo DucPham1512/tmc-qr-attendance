@@ -9,10 +9,19 @@
 //   const attendance = new AttendanceService(...)           // @tmc/attendance (subscribed to the broker)
 //   const gateAccess = new GateAccessHandler(policy, publisher, turnstile, clock) // @tmc/gate-access
 
+import { AttendanceService } from "@tmc/attendance";
+import { ManualClock } from "@tmc/domain";
+
 export interface AppContainer {
   // Add the wired services here as the modules are implemented, e.g. gateAccess: GateAccessHandler
 }
 
 export function buildContainer(): AppContainer {
   return {};
+}
+
+/** Terminal attendance demo only; this does not wire the HTTP application's container. */
+export function buildAttendanceDemo() {
+  const clock = new ManualClock("2026-12-01T00:00:00.000Z");
+  return { clock, attendance: new AttendanceService(clock) };
 }
