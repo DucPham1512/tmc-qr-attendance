@@ -2,13 +2,11 @@
 
 Group 9 · CO3017 Software Architecture · Assignment M2, Task 2 (Code Implementation)
 
-This repository develops the **employee check-in flow** of the TMC system designed in the M1 report. The intended architecture is:
+This repository implements one end-to-end **employee check-in flow** of the TMC system designed in the M1 report:
 
 ```
 Kiosk simulator → Gate Access → Identity & QR (dynamic QR) → Turnstile Adapter → Event pipeline (outbox) → Attendance
 ```
-
-The domain, Gate Access, event pipeline and Attendance modules have implementations and tests. The runnable `npm run demo` exercises Attendance with synthetic domain events. The HTTP composition root is still empty, the API exposes only `/health`, and the React pages are scaffolds; the complete kiosk-to-attendance flow is not wired yet.
 
 Out of scope in code (design-only, see the report): gate edge node / offline mode M3, mTLS, real RabbitMQ broker, HR/Payroll export.
 
@@ -35,7 +33,7 @@ tmc-qr-attendance/
 │   │   ├── src/composition-root.ts   # the ONLY place that creates concrete classes (DIP)
 │   │   ├── src/app.ts            #   HTTP routes
 │   │   ├── src/main.ts           #   starts the server
-│   │   ├── src/demo.ts           #   runnable synthetic-event attendance demo
+│   │   ├── src/demo.ts           #   one-command check-in demo
 │   │   └── test/                 #   API / integration tests
 │   ├── kiosk/                    # React kiosk simulator (port 5173)
 │   └── employee-qr/              # React page showing the employee's dynamic QR (port 5174)
@@ -114,7 +112,7 @@ On Windows PowerShell, use `npm.cmd` in place of `npm` if the `npm.ps1` shim is 
 |---|---|
 | `npm run dev` | Starts site-api (3000), kiosk (5173) and employee-qr (5174) together |
 | `npm run dev:api` / `dev:kiosk` / `dev:qr` | Starts only one of them |
-| `npm run demo` | Runs deterministic attendance scenarios with synthetic events in the terminal |
+| `npm run demo` | Runs the check-in demo scenarios in the terminal |
 | `npm test` | Runs all unit and integration tests once |
 | `npm run test:watch` | Re-runs tests on every save |
 | `npm run typecheck` | Type-checks the whole repo |
@@ -129,24 +127,18 @@ After `npm run dev`, open:
 
 The React apps forward `/api/*` and `/health` to the API, so no CORS setup is needed during development.
 
-### Attendance API and demo
+### Demo scenarios (`npm run demo`)
 
-Import `AttendanceService` from `@tmc/attendance`. Construct it with an injected `IClock` in the composition root. It implements the existing domain ports without changing them:
+1. Normal check-in → green, response time ≤ 2 s, one CONFIRMED IN record
+2. Replayed QR (same token used twice) → red `QR_REPLAYED`, critical alert
+3. Revoked QR → red `CREDENTIAL_REVOKED`, critical alert
+4. Duplicate access event delivered twice → only one attendance record
+5. Kiosk retry with the same scan nonce → same green answer, the turnstile opens once
+6. Jammed turnstile → granted but red, record UNFULFILLED, alert
+7. Broker connection lost → the gate still opens; the event waits in the outbox and arrives after reconnection (no loss)
+8. Nobody walks through within 10 s → record UNFULFILLED (UC-01 Exc-2)
 
-| Domain port | Public method | Behavior |
-|---|---|---|
-| `IAttendanceRecorder` | `record(accessEvent)` | GRANTED creates one CONFIRMED record per `eventId`; repeats return DUPLICATE; DENIED returns IGNORED. |
-| `IAttendanceRecorder` | `resolvePassage(passageEvent)` | PASSED keeps CONFIRMED; NOT_PASSED / UNLOCK_FAILED set UNFULFILLED. Missing access throws `DomainError("UNKNOWN_EVENT")` for retry. |
-| `IAccessEventHandler` | `handle(domainEvent)` | Routes ACCESS/PASSAGE; resolves to acknowledge, throws to request broker retry. |
-| `IAttendanceQuery` | `getMonthly({ year, month }, employeeId?)` | Returns both statuses by access occurrence time, sorted by time then event ID, with an optional exact employee filter. |
-
-Access IDs come from `makeEventId(gateId, scanNonce)` upstream: the same gate and nonce deduplicate, while different gates or nonces remain distinct. Lane direction is carried in `AccessEvent.direction` (ENTRY → IN, EXIT → OUT); Attendance preserves it. For BIDIRECTIONAL (`null`), the first known scan is IN and subsequent scans alternate based on the employee's preceding CONFIRMED direction, across gates and months. Late events and failed passage outcomes reproject inferred directions in occurrence order; equal timestamps use event ID order. Explicit lane directions are preserved.
-
-Monthly bounds use `monthBoundsUtc` and factory local time (UTC+7), with an inclusive start and exclusive end. November 2026 is `[2026-10-31T17:00:00.000Z, 2026-11-30T17:00:00.000Z)`. `recordedAt` is the injected clock's processing time and does not determine payroll month.
-
-Run `npm run demo`; follow [the attendance demo guide](docs/attendance-demo.md) for exact commands, expected output and verification. It covers concurrent duplicates, distinct gates/nonces, IN/OUT, denied access, passage retry, all passage statuses and month boundaries. QR validation, real broker delivery, HTTP routes, physical turnstiles and UI outcomes are outside this demo.
-
-**In-memory limits:** records, employee history and passage deduplication belong to one service instance and disappear on restart. Concurrent calls are safe within that instance; separate processes do not share state. The caller must retry out-of-order passage events. The first successful delivery of an ID wins; conflicting content is rejected by the upstream event publisher, not compared by Attendance. No passage timeout is scheduled here: a grant remains CONFIRMED until a passage outcome arrives. A durable deployment needs shared transactional storage and unique event constraints; enabling the optional PostgreSQL container does not provide that wiring.
+The demo exits with code 1 if a check fails; CI runs it as a smoke test. HTTP routes and wiring: [docs/site-api.md](docs/site-api.md).
 
 ---
 
