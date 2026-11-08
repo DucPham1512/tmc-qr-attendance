@@ -54,8 +54,8 @@ tmc-qr-attendance/
 
 | Module | Package | Task | Owner | Support |
 |---|---|---|---|---|
-| Domain layer | `@tmc/domain` | C2 | M5 | M6 |
-| Gate Access | `@tmc/gate-access` | C3 | M5 | M4 |
+| Domain layer | `@tmc/domain` | C2 | M2 | M6 |
+| Gate Access | `@tmc/gate-access` | C3 | M2 | M4 |
 | Identity & QR | `@tmc/identity-qr` | C4 | M4 | M5 |
 | Event pipeline | `@tmc/event-pipeline` | C5 | M4 | M6 |
 | Turnstile Adapter | `@tmc/turnstile-adapter` | C6 | M6 | M5 |
