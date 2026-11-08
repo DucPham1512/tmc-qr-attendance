@@ -161,7 +161,7 @@ npm install -D <package>                    # dev tool for the whole repo
 ### Branches and pull requests
 
 - Never push to `main`. Create a branch per task: `feat/C3-gate-access`, `fix/C7-duplicate-event`, `docs/A3-dynamic-qr`.
-- Open a pull request into `main`. CI (typecheck + test + build) must pass and one teammate must approve before merging.
+- Open a pull request into `main`. CI (typecheck + test + demo + build) must pass and one teammate must approve before merging.
 - Merge order: **C2 (domain) first**, because every other module builds on its interfaces.
 - After merging, ping the team (dependencies may change).
 - If AI helped write a part, note it in the PR description.
