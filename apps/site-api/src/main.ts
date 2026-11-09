@@ -1,7 +1,19 @@
 import { createApp } from "./app.ts";
+import { ConsoleAlertChannel } from "./alerting.ts";
 import { buildContainer } from "./composition-root.ts";
+import { loadConfig } from "./config.ts";
 
-const port = Number(process.env.SITE_API_PORT ?? 3000);
-createApp(buildContainer()).listen(port, () => {
-  console.log(`site-api listening on http://localhost:${port}`);
+const config = loadConfig();
+const container = await buildContainer({ config, alertChannels: [new ConsoleAlertChannel()] });
+container.start();
+
+const server = createApp(container).listen(config.port, () => {
+  console.log(`site-api listening on http://localhost:${config.port} (turnstile: ${config.turnstile.mode}, demo mode: ${config.demoMode})`);
 });
+
+function shutdown(): void {
+  container.stop();
+  server.close(() => process.exit(0));
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
