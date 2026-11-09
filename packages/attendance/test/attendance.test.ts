@@ -208,3 +208,93 @@ describe("summarizeDays", () => {
     ]);
   });
 });
+
+describe("event identity and passage checks", () => {
+  it("keeps the same nonce at different gates, and different nonces at one gate, as separate records", async () => {
+    const { recorder, query } = setup();
+    await Promise.all([
+      recorder.record(granted("same", T0, { gateId: "BD-G1" })),
+      recorder.record(granted("same", T0, { gateId: "BD-G2" })),
+      recorder.record(granted("other", T0, { gateId: "BD-G1" })),
+    ]);
+    expect((await query.getMonthly({ year: 2026, month: 11 })).map((r) => r.eventId)).toEqual([
+      "BD-G1:other", "BD-G1:same", "BD-G2:same",
+    ]);
+  });
+
+  it("accepts a passage retried after it first arrived before its access event", async () => {
+    const { recorder, repo } = setup();
+    const access = granted("n1", T0);
+    const passage = createPassageEvent(access, PassageStatus.NOT_PASSED, new Date(T0));
+    await expect(recorder.resolvePassage(passage)).rejects.toMatchObject({ code: "ACCESS_NOT_RECORDED" });
+    await recorder.record(access);
+    expect(await recorder.resolvePassage(passage)).toMatchObject({ status: "RECORDED" });
+    expect(await recorder.resolvePassage(passage)).toMatchObject({ status: "DUPLICATE" });
+    expect(await recorder.record(access)).toMatchObject({ status: "DUPLICATE" }); // a replayed access does not reset it
+    expect((await repo.findByEventId("BD-G1:n1"))?.status).toBe(AttendanceStatus.UNFULFILLED);
+  });
+
+  it("keeps the first passage outcome when a second one reuses its ID", async () => {
+    const { recorder, repo } = setup();
+    const access = granted("n1", T0);
+    await recorder.record(access);
+    await recorder.resolvePassage(createPassageEvent(access, PassageStatus.UNLOCK_FAILED, new Date(T0)));
+    expect(await recorder.resolvePassage(createPassageEvent(access, PassageStatus.PASSED, new Date(T0)))).toMatchObject({
+      status: "DUPLICATE",
+    });
+    expect((await repo.findByEventId("BD-G1:n1"))?.status).toBe(AttendanceStatus.UNFULFILLED);
+  });
+
+  it("rejects a passage with the wrong gate or ID without using up the valid passage", async () => {
+    const { recorder } = setup();
+    const access = granted("n1", T0);
+    await recorder.record(access);
+    const passage = createPassageEvent(access, PassageStatus.PASSED, new Date(T0));
+    await expect(recorder.resolvePassage({ ...passage, gateId: "BD-G2" })).rejects.toMatchObject({ code: "INVALID_EVENT" });
+    await expect(recorder.resolvePassage({ ...passage, eventId: "wrong-id" })).rejects.toMatchObject({ code: "INVALID_EVENT" });
+    expect(await recorder.resolvePassage(passage)).toMatchObject({ status: "RECORDED" });
+  });
+
+  it("keeps stored records safe from changes to the event's or the returned Dates", async () => {
+    const { recorder, query } = setup();
+    const event = granted("n1", T0);
+    const result = await recorder.record(event);
+    if (result.status !== "RECORDED") throw new Error("expected RECORDED");
+    event.occurredAt.setTime(0);
+    result.record.occurredAt.setTime(0);
+    const [row] = await query.getMonthly({ year: 2026, month: 11 });
+    row!.recordedAt.setTime(0);
+    expect((await query.getMonthly({ year: 2026, month: 11 }))[0]).toMatchObject({
+      occurredAt: new Date(T0),
+      recordedAt: new Date(T0),
+    });
+  });
+});
+
+describe("AttendanceQueryService.getMonthly boundaries", () => {
+  it("includes the first millisecond of the month and excludes the first millisecond of the next", async () => {
+    const { recorder, query } = setup();
+    await recorder.record(granted("before", "2026-10-31T16:59:59.999Z"));
+    await recorder.record(granted("first", "2026-10-31T17:00:00.000Z"));
+    await recorder.record(granted("last", "2026-11-30T16:59:59.999Z"));
+    await recorder.record(granted("after", "2026-11-30T17:00:00.000Z"));
+    expect((await query.getMonthly({ year: 2026, month: 11 })).map((r) => r.eventId)).toEqual(["BD-G1:first", "BD-G1:last"]);
+  });
+
+  it.each([
+    [{ year: 2026, month: 12 }, "2026-11-30T17:00:00Z", "2026-12-31T17:00:00Z"],
+    [{ year: 2028, month: 2 }, "2028-01-31T17:00:00Z", "2028-02-29T17:00:00Z"],
+  ] as const)("handles the December rollover and a leap February: %j", async (period, from, to) => {
+    const { recorder, query } = setup();
+    await recorder.record(granted("first", from));
+    await recorder.record(granted("next", to));
+    expect((await query.getMonthly(period)).map((r) => r.eventId)).toEqual(["BD-G1:first"]);
+  });
+
+  it.each([
+    { year: 2026, month: 0 }, { year: 2026, month: 13 }, { year: 2026, month: 1.5 },
+    { year: NaN, month: 11 }, { year: 2026.5, month: 11 },
+  ])("rejects an invalid period: %j", async (period) => {
+    await expect(setup().query.getMonthly(period)).rejects.toMatchObject({ code: "INVALID_PERIOD" });
+  });
+});

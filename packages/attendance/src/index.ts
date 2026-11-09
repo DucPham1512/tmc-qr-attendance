@@ -16,6 +16,3 @@ export type { DailyAttendance } from "./attendance-query.ts";
 export { AttendanceEventHandler } from "./attendance-event-handler.ts";
 export { InMemoryAttendanceRepository } from "./attendance-repository.ts";
 export type { IAttendanceRepository } from "./attendance-repository.ts";
-
-// From PR #5; still used by the attendance-only demo until the site API is wired (C9).
-export { AttendanceService } from "./attendance-service.ts";

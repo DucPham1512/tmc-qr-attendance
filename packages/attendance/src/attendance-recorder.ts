@@ -5,6 +5,7 @@ import {
   Direction,
   DomainError,
   PassageStatus,
+  makePassageEventId,
   type AccessEvent,
   type AttendanceRecord,
   type IAttendanceRecorder,
@@ -51,8 +52,8 @@ export class AttendanceRecorder implements IAttendanceRecorder {
       employeeId: event.employeeId,
       gateId: event.gateId,
       direction: event.direction ?? (await this.detectDirection(event.employeeId, event.occurredAt)),
-      occurredAt: event.occurredAt,
-      recordedAt: this.clock.now(),
+      occurredAt: new Date(event.occurredAt.getTime()),
+      recordedAt: new Date(this.clock.now().getTime()),
       status: AttendanceStatus.CONFIRMED,
     };
     const inserted = await this.records.insert(record);
@@ -65,6 +66,10 @@ export class AttendanceRecorder implements IAttendanceRecorder {
     if (!record) {
       // The access event has not been recorded yet (delivery is unordered): throw so the broker retries.
       throw new DomainError("ACCESS_NOT_RECORDED", `no attendance record yet for ${event.accessEventId}`);
+    }
+    if (event.eventId !== makePassageEventId(event.accessEventId) || event.gateId !== record.gateId) {
+      // A malformed passage must not change the record nor use up the ID of the valid one.
+      throw new DomainError("INVALID_EVENT", `passage ${event.eventId} does not match access event ${event.accessEventId}`);
     }
     const status = event.status === PassageStatus.PASSED ? AttendanceStatus.CONFIRMED : AttendanceStatus.UNFULFILLED;
     const updated: AttendanceRecord = { ...record, status };

@@ -2,6 +2,7 @@
 import {
   AttendanceStatus,
   Direction,
+  DomainError,
   Policy,
   monthBoundsUtc,
   type AttendanceRecord,
@@ -19,6 +20,9 @@ export class AttendanceQueryService implements IAttendanceQuery {
 
   /** Records of the month in factory local time, oldest first. UNFULFILLED records are included and marked. */
   async getMonthly(period: YearMonth, employeeId?: EmployeeId): Promise<readonly AttendanceRecord[]> {
+    if (!Number.isInteger(period.year) || !Number.isInteger(period.month) || period.month < 1 || period.month > 12) {
+      throw new DomainError("INVALID_PERIOD", "year must be an integer and month must be 1-12");
+    }
     const { from, to } = monthBoundsUtc(period, this.utcOffsetMinutes);
     return this.records.findBetween(from, to, employeeId);
   }

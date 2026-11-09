@@ -24,22 +24,24 @@ export class InMemoryAttendanceRepository implements IAttendanceRepository {
   private readonly appliedPassages = new Set<EventId>();
 
   // No await inside the write methods: each runs in one turn of the event loop, so it is atomic.
+  // Records are copied in and out (Dates are mutable), like rows read back from a database.
 
   async insert(record: AttendanceRecord): Promise<"INSERTED" | "DUPLICATE"> {
     if (this.byEventId.has(record.eventId)) return "DUPLICATE";
-    this.byEventId.set(record.eventId, record);
+    this.byEventId.set(record.eventId, copyRecord(record));
     return "INSERTED";
   }
 
   async findByEventId(eventId: EventId): Promise<AttendanceRecord | null> {
-    return this.byEventId.get(eventId) ?? null;
+    const record = this.byEventId.get(eventId);
+    return record ? copyRecord(record) : null;
   }
 
   async applyPassage(passageEventId: EventId, updated: AttendanceRecord): Promise<"APPLIED" | "DUPLICATE"> {
     if (this.appliedPassages.has(passageEventId)) return "DUPLICATE";
     if (!this.byEventId.has(updated.eventId)) throw new Error(`no attendance record for ${updated.eventId}`);
     this.appliedPassages.add(passageEventId);
-    this.byEventId.set(updated.eventId, updated);
+    this.byEventId.set(updated.eventId, copyRecord(updated));
     return "APPLIED";
   }
 
@@ -51,18 +53,23 @@ export class InMemoryAttendanceRepository implements IAttendanceRepository {
       if (t < since.getTime() || t >= before.getTime()) continue;
       if (!last || t > last.occurredAt.getTime()) last = r;
     }
-    return last;
+    return last ? copyRecord(last) : null;
   }
 
   async findBetween(from: Date, to: Date, employeeId?: EmployeeId): Promise<readonly AttendanceRecord[]> {
     return [...this.byEventId.values()]
       .filter((r) => employeeId === undefined || r.employeeId === employeeId)
       .filter((r) => r.occurredAt.getTime() >= from.getTime() && r.occurredAt.getTime() < to.getTime())
-      .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime() || a.eventId.localeCompare(b.eventId));
+      .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime() || a.eventId.localeCompare(b.eventId))
+      .map(copyRecord);
   }
 
   /** Number of records (tests and the demo). */
   get size(): number {
     return this.byEventId.size;
   }
+}
+
+function copyRecord(record: AttendanceRecord): AttendanceRecord {
+  return { ...record, occurredAt: new Date(record.occurredAt.getTime()), recordedAt: new Date(record.recordedAt.getTime()) };
 }
