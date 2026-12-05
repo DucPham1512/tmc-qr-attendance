@@ -1,7 +1,7 @@
 // Camera QR reader: decodes the phone's QR from the webcam with jsQR and hands the payload to the same
 // path as the keyboard-wedge reader. getUserMedia needs a secure context; the kiosk runs on localhost.
-// useQrCamera owns the stream and the decode loop; the gate screen shows the video (Device.tsx) and the
-// operator panel shows the controls (CameraControls).
+// useQrCamera owns the stream and the decode loop; the gate screen shows the video and the on/off toggle
+// (Device.tsx); in development the operator panel also shows CameraDiagnostics.
 import jsQR from "jsqr";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -30,6 +30,8 @@ export interface QrCamera {
   readonly devices: readonly MediaDeviceInfo[];
   readonly deviceId: string;
   readonly stats: CameraStats | null;
+  /** Why the camera could not start, for the gate screen; empty when it is fine. */
+  readonly error: string;
   toggle(): void;
   selectDevice(id: string): void;
 }
@@ -94,7 +96,7 @@ export function useQrCamera(onScan: (payload: string) => void): QrCamera {
 
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setState({ kind: "error", message: "Trình duyệt không cho dùng camera (cần localhost hoặc https)." });
+        setState({ kind: "error", message: "This browser does not allow camera access here (needs localhost or https)." });
         return;
       }
       try {
@@ -105,7 +107,7 @@ export function useQrCamera(onScan: (payload: string) => void): QrCamera {
       } catch (error) {
         const name = error instanceof DOMException ? error.name : "";
         const message =
-          name === "NotAllowedError" ? "Chưa cấp quyền camera cho trang này." : name === "NotFoundError" ? "Không tìm thấy camera." : `Không mở được camera: ${String(error)}`;
+          name === "NotAllowedError" ? "Camera permission has not been granted to this page." : name === "NotFoundError" ? "No camera found." : `Could not open the camera: ${String(error)}`;
         if (!stopped) setState({ kind: "error", message });
         return;
       }
@@ -143,44 +145,42 @@ export function useQrCamera(onScan: (payload: string) => void): QrCamera {
     devices,
     deviceId,
     stats,
+    error: state.kind === "error" ? state.message : "",
     toggle: () => setState(enabled ? { kind: "off" } : { kind: "starting" }),
     selectDevice: setDeviceId,
   };
 }
 
-/** Operator-panel controls: on/off, camera picker, and what the decoder currently sees. */
-export function CameraControls({ camera }: { camera: QrCamera }) {
+/** Developer diagnostics: camera picker and what the decoder currently sees. The on/off toggle is on the gate screen. */
+export function CameraDiagnostics({ camera }: { camera: QrCamera }) {
   const { enabled, state, devices, deviceId, stats } = camera;
   return (
     <div className="cam">
       <div className="row">
         <span className="row-label">Camera</span>
-        <div className="btns">
-          <button type="button" className={enabled ? undefined : "primary"} onClick={camera.toggle}>
-            {enabled ? "Tắt camera" : "Bật camera"}
-          </button>
-          {enabled && devices.length > 1 && (
-            <select value={deviceId} onChange={(e) => camera.selectDevice(e.target.value)} aria-label="Chọn camera">
-              <option value="">Mặc định</option>
-              {devices.map((d, i) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Camera ${i + 1}`}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        {!enabled ? (
+          <span className="muted">Off (turn it on with the camera button on the gate screen)</span>
+        ) : devices.length > 1 ? (
+          <select value={deviceId} onChange={(e) => camera.selectDevice(e.target.value)} aria-label="Choose camera">
+            <option value="">Default</option>
+            {devices.map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label || `Camera ${i + 1}`}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="muted">{devices[0]?.label || "Default camera"}</span>
+        )}
       </div>
-      {state.kind === "error" && <p className="hint cam-error">{state.message}</p>}
-      {state.kind === "starting" && <p className="hint">Đang mở camera…</p>}
+      {state.kind === "starting" && <p className="hint">Opening camera…</p>}
       {enabled && stats && (
         <p className={stats.error ? "hint cam-error tabular" : "hint tabular"}>
-          {stats.width}×{stats.height} · giải mã {Math.round(stats.decodeMs)} ms ·{" "}
-          {stats.seenAt ? `đọc được mã lúc ${new Date(stats.seenAt).toLocaleTimeString("vi-VN")}` : "chưa thấy mã QR"}
-          {stats.error && ` · lỗi: ${stats.error}`}
+          {stats.width}×{stats.height} · decode {Math.round(stats.decodeMs)} ms ·{" "}
+          {stats.seenAt ? `code read at ${new Date(stats.seenAt).toLocaleTimeString("en-GB")}` : "no QR code seen yet"}
+          {stats.error && ` · error: ${stats.error}`}
         </p>
       )}
-      <p className="hint">Hình camera hiện trên màn hình cổng. Đưa mã QR trên điện thoại vào khung; cùng một mã chỉ được gửi một lần mỗi 5 s.</p>
     </div>
   );
 }

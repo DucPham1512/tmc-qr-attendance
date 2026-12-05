@@ -313,19 +313,6 @@ code,
   opacity: 0.9;
 }
 
-.reader-window {
-  margin: 12px auto 0;
-  width: 34%;
-  height: 26px;
-  background: #18191a;
-  border: 1px solid #0d0d0e;
-  border-radius: 3px;
-  display: grid;
-  place-items: center;
-  font: 600 10px/1 var(--mono);
-  color: #5d5f62;
-  letter-spacing: 0.2em;
-}
 
 /* ---------- operator panel ---------- */
 
@@ -766,6 +753,46 @@ input:focus-visible {
   background: #000;
   border: 1px solid rgb(255 255 255 / 0.15);
   overflow: hidden;
+}
+
+.viewfinder-off {
+  background: transparent;
+  border-color: transparent;
+}
+
+.viewfinder-off .qr-frame {
+  color: #8fb3c9;
+}
+
+.cam-toggle {
+  position: absolute;
+  right: 1.2cqw;
+  bottom: 1.2cqw;
+  width: 5.6cqw;
+  height: 5.6cqw;
+  padding: 1.1cqw;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+
+.cam-toggle:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.75);
+  border-color: transparent;
+}
+
+.cam-toggle svg {
+  width: 100%;
+  height: 100%;
+}
+
+.cam-toggle-off,
+.cam-toggle-off:hover:not(:disabled) {
+  background: var(--stop);
 }
 
 /* Hidden but still playing: the reader keeps decoding behind the result screens. */

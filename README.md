@@ -50,19 +50,6 @@ tmc-qr-attendance/
 └── vitest.config.ts              # one test run for the whole repo
 ```
 
-### Module ownership
-
-| Module | Package | Task | Owner | Support |
-|---|---|---|---|---|
-| Domain layer | `@tmc/domain` | C2 | M2 | M6 |
-| Gate Access | `@tmc/gate-access` | C3 | M2 | M4 |
-| Identity & QR | `@tmc/identity-qr` | C4 | M4 | M5 |
-| Event pipeline | `@tmc/event-pipeline` | C5 | M4 | M6 |
-| Turnstile Adapter | `@tmc/turnstile-adapter` | C6 | M6 | M5 |
-| Attendance | `@tmc/attendance` | C7 | M1 | M3 |
-| Kiosk + QR page | `@tmc/kiosk`, `@tmc/employee-qr` | C8 | M3 | M4 |
-| Wiring, tests, CI | `@tmc/site-api`, CI | C9, C10 | M6 | M5 |
-
 ### Dependency rules (ADR-01 compliance)
 
 ```
@@ -111,6 +98,7 @@ On Windows PowerShell, use `npm.cmd` in place of `npm` if the `npm.ps1` shim is 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts site-api (3000), kiosk (5173) and employee-qr (5174) together |
+| `npm start` | Same ports as `npm run dev`, but builds the two pages for production first and leaves out the developer-only panels. Use it for demos (see below) |
 | `npm run dev:api` / `dev:kiosk` / `dev:qr` | Starts only one of them |
 | `npm run demo` | Runs the check-in demo scenarios in the terminal |
 | `npm test` | Runs all unit and integration tests once |
@@ -119,7 +107,7 @@ On Windows PowerShell, use `npm.cmd` in place of `npm` if the `npm.ps1` shim is 
 | `npm run build` | Builds the two React apps |
 | `npm run db:up` / `db:down` | Starts / stops PostgreSQL (optional) |
 
-After `npm run dev`, open:
+After `npm run dev` or `npm start`, open:
 
 - Kiosk simulator: http://localhost:5173
 - Employee QR page: http://localhost:5174
@@ -127,20 +115,29 @@ After `npm run dev`, open:
 
 The React apps forward `/api/*` and `/health` to the API, so no CORS setup is needed during development.
 
-### Trying the flow in the browser (task C8)
+### Deploy for a demo (`npm start` + ngrok)
 
-**Employee QR page (5174)** plays the employee's phone. Enter `E001`–`E004` to enrol: the site-api creates a key pair, keeps only the public key and hands the secret key to the page, which stores it in `localStorage` (the phone's key store). From then on the page signs a new QR token **in the browser** every 30 s (valid 60 s) with `DynamicQrGenerator`, using a clock synced to `GET /api/time` (`OffsetClock`). It also checks the credential status, so a revoked phone shows "Thẻ đã bị thu hồi" instead of a QR. Enrolling again revokes the previous credential (one valid phone per employee).
+Use `npm start` for a demo, not `npm run dev`. It builds the kiosk and the employee QR page for production, so the developer-only panels are left out, then serves them on the same ports as development (site-api 3000, kiosk 5173, employee QR page 5174). It has no hot reload: run it again after changing the pages.
 
-**Kiosk simulator (5173)** has the gate screen on the left and the hardware around it on the right:
+The employee QR page runs on a real phone, and the phone needs https: browsers only allow the Web Crypto API (which signs the QR) on https or `localhost`. [ngrok](https://ngrok.com) gives the page a public https address that forwards to the laptop, so the phone works on any network and the laptop's IP does not matter.
 
-| Panel | What it simulates |
-|---|---|
-| Cổng | Pick the lane; switch its turnstile to normal / jammed / unreachable (`/api/demo/gates/:id/fault`) |
-| Đầu đọc QR | A USB reader acting as a keyboard: paste a `TMC1.…` payload (button "Sao chép mã" on the QR page) and press Enter. "Bật camera" reads the QR from the webcam instead (jsQR): the camera image replaces the viewfinder icon on the gate screen; hold the phone showing the QR page up to it. The same code is sent once per 5 s, and the panel shows the camera resolution and when a code was last read. The E001–E004 buttons take a fresh QR from the server-side demo phones. "Gửi lại cùng lần quét" resends the same `scanNonce` (idempotent retry), "Quét lại mã cũ" reuses the token with a new nonce (`QR_REPLAYED`), "Mã lạ" sends garbage (`MALFORMED_QR`) |
-| Cảm biến lối đi | The passage sensor. By default it reports PASSED 1.5 s after the gate opens; untick it and wait 10 s to see the server's NOT_PASSED timer make the record UNFULFILLED |
-| Bottom tabs | Security alerts, this month's attendance records, outbox / queue counters (polled every 2 s) |
+One-time setup: create a free ngrok account, then run `ngrok config add-authtoken <token>` with the token from the ngrok dashboard.
 
-The kiosk screen shows the client-measured round trip; it turns red above 2 s (NFR-1). Both pages need `localhost` or https: browsers only expose Web Crypto there, and the token signature needs it.
+```bash
+npm start                                  # terminal 1
+ngrok http 5174 --host-header=rewrite      # terminal 2
+```
+
+1. Open the `https://….ngrok-free.dev` address that ngrok prints on the phone. On the free plan, ngrok shows a notice page the first time; tap "Visit Site".
+2. Open the kiosk on the laptop at `http://localhost:5173`. It stays local: only the phone page goes through ngrok, so scan timing (≤ 2 s, NFR-1) is not affected by the tunnel.
+3. Turn on the kiosk camera and hold the phone's QR up to the laptop webcam.
+
+Notes:
+
+- `--host-header=rewrite` makes Vite accept requests addressed to the ngrok domain.
+- Leave out `--url`. Free accounts get one assigned domain; asking for another fails with `ERR_NGROK_313`.
+- The free plan allows one tunnel at a time. Close any other running ngrok first.
+- The demo needs internet access on both the laptop and the phone.
 
 ### Demo scenarios (`npm run demo`)
 
@@ -193,5 +190,7 @@ Save the `.drawio` source in `docs/diagrams/` next to its exported PNG, so anyon
 |---|---|
 | `Cannot find module '@tmc/...'` | Run `npm install` at the repo root (not inside a package). |
 | `Port 3000/5173/5174 is already in use` | Stop the other process, or change the port in `.env` / `vite.config.ts`. |
-| Kiosk shows "site-api: unreachable" | Start the API (`npm run dev:api`) or use `npm run dev`. |
+| Kiosk shows "site-api: not reachable" | Start the API (`npm run dev:api`) or use `npm run dev`. |
+| Phone page loads but shows no QR | The page is on plain http. Open it through the ngrok https address. |
+| ngrok: `ERR_NGROK_313` | Remove `--url` from the command; the free plan only allows its assigned domain. |
 | Node version error | Install Node 22 (`nvm install 22 && nvm use`). |
