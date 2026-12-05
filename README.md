@@ -136,7 +136,7 @@ The React apps forward `/api/*` and `/health` to the API, so no CORS setup is ne
 | Panel | What it simulates |
 |---|---|
 | Cổng | Pick the lane; switch its turnstile to normal / jammed / unreachable (`/api/demo/gates/:id/fault`) |
-| Đầu đọc QR | A USB reader acting as a keyboard: paste a `TMC1.…` payload (button "Sao chép mã" on the QR page) and press Enter. The E001–E004 buttons take a fresh QR from the server-side demo phones. "Gửi lại cùng lần quét" resends the same `scanNonce` (idempotent retry), "Quét lại mã cũ" reuses the token with a new nonce (`QR_REPLAYED`), "Mã lạ" sends garbage (`MALFORMED_QR`) |
+| Đầu đọc QR | A USB reader acting as a keyboard: paste a `TMC1.…` payload (button "Sao chép mã" on the QR page) and press Enter. "Bật camera" reads the QR from the webcam instead (jsQR): the camera image replaces the viewfinder icon on the gate screen; hold the phone showing the QR page up to it. The same code is sent once per 5 s, and the panel shows the camera resolution and when a code was last read. The E001–E004 buttons take a fresh QR from the server-side demo phones. "Gửi lại cùng lần quét" resends the same `scanNonce` (idempotent retry), "Quét lại mã cũ" reuses the token with a new nonce (`QR_REPLAYED`), "Mã lạ" sends garbage (`MALFORMED_QR`) |
 | Cảm biến lối đi | The passage sensor. By default it reports PASSED 1.5 s after the gate opens; untick it and wait 10 s to see the server's NOT_PASSED timer make the record UNFULFILLED |
 | Bottom tabs | Security alerts, this month's attendance records, outbox / queue counters (polled every 2 s) |
 

@@ -216,7 +216,7 @@ function Badge({ phone, onForget }: { phone: StoredPhone; onForget: () => void }
       ) : (
         <>
           <div className="qr-box">
-            {qr ? <QRCodeSVG value={qr.payload} size={256} level="M" marginSize={4} title="Mã QR ra vào" /> : <div className="qr-wait">Đang tạo mã…</div>}
+            {qr ? <QRCodeSVG value={qr.payload} size={256} level="L" marginSize={4} title="Mã QR ra vào" /> : <div className="qr-wait">Đang tạo mã…</div>}
             <div className="cycle" aria-hidden>
               <div className="cycle-fill" style={{ transform: `scaleX(${fraction})` }} />
             </div>

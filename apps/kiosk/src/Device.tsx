@@ -1,5 +1,6 @@
 // The gate terminal itself: a 5:3 screen (like a 7" 800x480 reader) inside a bezel with a status LED.
 // Only what someone standing at the turnstile needs: big state word, one line of reason, a countdown.
+import type { RefObject } from "react";
 import type { ScanResult } from "./api.ts";
 import { DENY_TEXT, DIRECTION_TEXT, MODE_TEXT, clockText } from "./labels.ts";
 
@@ -17,12 +18,20 @@ export interface PassageView {
   readonly state: "waiting" | "passed" | "not-passed" | "timeout";
 }
 
+/** The kiosk's camera, when the webcam reader is on (Webcam.tsx). */
+export interface DeviceCamera {
+  readonly enabled: boolean;
+  readonly mirrored: boolean;
+  readonly videoRef: RefObject<HTMLVideoElement | null>;
+}
+
 interface DeviceProps {
   readonly screen: Screen;
   readonly passage: PassageView | null;
   readonly gateId: string;
   readonly gateMode: string | undefined;
   readonly now: number;
+  readonly camera?: DeviceCamera;
 }
 
 const LED: Record<Screen["kind"], string> = {
@@ -34,7 +43,8 @@ const LED: Record<Screen["kind"], string> = {
   error: "led-amber",
 };
 
-export function Device({ screen, passage, gateId, gateMode, now }: DeviceProps) {
+export function Device({ screen, passage, gateId, gateMode, now, camera }: DeviceProps) {
+  const live = camera?.enabled ?? false;
   return (
     <div className="bezel">
       <div className="bezel-top">
@@ -50,7 +60,14 @@ export function Device({ screen, passage, gateId, gateMode, now }: DeviceProps) 
           <span className="tabular">{clockText(new Date(now))}</span>
         </div>
         <div className="screen-body">
-          <ScreenBody screen={screen} passage={passage} now={now} />
+          <ScreenBody screen={screen} passage={passage} now={now} live={live} />
+          {/* Stays mounted while the camera is on so decoding continues behind the result screens. */}
+          {camera && live && (
+            <div className={screen.kind === "idle" ? "viewfinder" : "viewfinder viewfinder-hidden"}>
+              <video ref={camera.videoRef} muted playsInline className={camera.mirrored ? "mirrored" : undefined} />
+              <QrFrame />
+            </div>
+          )}
         </div>
         <ScreenFoot screen={screen} />
       </div>
@@ -61,15 +78,17 @@ export function Device({ screen, passage, gateId, gateMode, now }: DeviceProps) 
   );
 }
 
-function ScreenBody({ screen, passage, now }: { screen: Screen; passage: PassageView | null; now: number }) {
+function ScreenBody({ screen, passage, now, live }: { screen: Screen; passage: PassageView | null; now: number; live: boolean }) {
   switch (screen.kind) {
     case "idle":
       return (
         <div className="idle">
-          <QrFrame />
+          {live ? <div className="viewfinder-slot" /> : <QrFrame />}
           <div>
             <p className="big-line">Đưa mã QR vào đầu đọc</p>
-            <p className="sub-line">Mở ứng dụng TMC trên điện thoại, đưa màn hình cách đầu đọc 10–15 cm</p>
+            <p className="sub-line">
+              {live ? "Giữ mã QR trên điện thoại trong khung camera, cách 15–25 cm" : "Mở ứng dụng TMC trên điện thoại, đưa màn hình cách đầu đọc 10–15 cm"}
+            </p>
           </div>
         </div>
       );

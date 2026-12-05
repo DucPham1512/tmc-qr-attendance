@@ -9,3 +9,5 @@ coverage/
 # draw.io backups
 *.drawio.bkp
 .$*.drawio
+
+graphify-out

@@ -735,3 +735,66 @@ input:focus-visible {
     display: none;
   }
 }
+
+/* ---------- webcam reader ---------- */
+
+.cam select {
+  padding: 3px 6px;
+  border: 1px solid #b9b7ae;
+  border-radius: 3px;
+  background: #fff;
+  max-width: 220px;
+}
+
+.screen-body {
+  position: relative;
+}
+
+/* Live camera on the gate screen, in the slot the viewfinder icon uses when the camera is off. */
+.viewfinder-slot,
+.viewfinder {
+  width: 30cqw;
+  aspect-ratio: 4 / 3;
+  flex: none;
+}
+
+.viewfinder {
+  position: absolute;
+  left: 5cqw;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #000;
+  border: 1px solid rgb(255 255 255 / 0.15);
+  overflow: hidden;
+}
+
+/* Hidden but still playing: the reader keeps decoding behind the result screens. */
+.viewfinder-hidden {
+  visibility: hidden;
+}
+
+.viewfinder video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.viewfinder video.mirrored {
+  transform: scaleX(-1);
+}
+
+.viewfinder .qr-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 80%;
+  width: auto;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  color: var(--mark);
+}
+
+.cam-error {
+  color: var(--stop);
+}

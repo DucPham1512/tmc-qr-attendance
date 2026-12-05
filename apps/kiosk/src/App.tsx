@@ -1,5 +1,5 @@
 // Kiosk simulator (task C8, owner: M3). UC-01 check-in from the gate's point of view:
-//   QR reader (keyboard wedge) -> POST /api/scans -> green / red within 2 s (NFR-1)
+//   QR reader (keyboard wedge or webcam) -> POST /api/scans -> green / red within 2 s (NFR-1)
 //   -> turnstile passage sensor (POST /api/scans/:eventId/passage), or the server's 10 s timer.
 // The right-hand panel stands in for the hardware around the screen: reader, sensor, turnstile faults.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -7,6 +7,7 @@ import { ApiError, api, newScanNonce, type GateView, type ScanResult } from "./a
 import { Device, type PassageView, type Screen } from "./Device.tsx";
 import { DENY_TEXT, MODE_TEXT, clockText } from "./labels.ts";
 import { Monitor } from "./Monitor.tsx";
+import { CameraControls, useQrCamera } from "./Webcam.tsx";
 
 /** Seeded by the site-api in demo mode (apps/site-api/src/seed.ts). */
 const DEMO_EMPLOYEES = [
@@ -70,6 +71,7 @@ export default function App() {
   const holdTimer = useRef<number | undefined>(undefined);
   const currentEvent = useRef<string | null>(null);
   const wedgeRef = useRef<HTMLInputElement>(null);
+  const camera = useQrCamera(onCameraScan);
 
   const gate = gates.find((g) => g.id === gateId);
 
@@ -203,6 +205,10 @@ export default function App() {
     void sendScan({ payload, gateId, nonce: newScanNonce() }).then(() => wedgeRef.current?.focus());
   }
 
+  function onCameraScan(payload: string) {
+    void sendScan({ payload, gateId, nonce: newScanNonce() });
+  }
+
   async function presentPhone(employeeId: string) {
     try {
       const qr = await api.demoQr(employeeId);
@@ -234,7 +240,7 @@ export default function App() {
 
       <main className="layout">
         <div className="device-col">
-          <Device screen={screen} passage={passage} gateId={gateId} gateMode={gate?.mode} now={now} />
+          <Device screen={screen} passage={passage} gateId={gateId} gateMode={gate?.mode} now={now} camera={camera} />
           <p className="caption">
             Màn hình đầu đọc tại cổng. Xanh: mở barie. Đỏ: giữ khóa. Mục tiêu phản hồi ≤ 2 giây (NFR-1).
           </p>
@@ -299,6 +305,8 @@ export default function App() {
             <p className="hint">
               Đầu đọc USB hoạt động như bàn phím: gõ chuỗi QR rồi Enter. Có thể dán mã copy từ trang QR nhân viên (cổng 5174).
             </p>
+
+            <CameraControls camera={camera} />
 
             <div className="row">
               <span className="row-label">Điện thoại demo</span>
