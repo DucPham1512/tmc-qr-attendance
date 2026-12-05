@@ -1,0 +1,309 @@
+/* Employee QR page: one narrow column like the company app. Same brand mark as the kiosk;
+   the QR sits on plain white with a full quiet zone so cheap gate readers decode it at a glance. */
+:root {
+  --bg: #ecebe6;
+  --card: #ffffff;
+  --ink: #1d1d1b;
+  --muted: #6d6b64;
+  --rule: #dedcd5;
+  --mark: #e9b824;
+  --stop: #b0221a;
+  --sans: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 var(--sans);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.phone {
+  max-width: 420px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+
+.appbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 16px;
+  background: #222321;
+  color: #f0efea;
+  font-weight: 600;
+}
+
+.brand {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--mark);
+  color: #1c1c1a;
+  padding: 1px 7px;
+}
+
+.content {
+  padding: 20px 16px 24px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- enrolment ---------- */
+
+.title {
+  font-size: 21px;
+  line-height: 1.25;
+  margin: 4px 0 8px;
+}
+
+.lead {
+  margin: 0 0 20px;
+  color: #45443f;
+}
+
+.enrol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.enrol label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.enrol input {
+  padding: 10px 12px;
+  border: 1px solid #b9b7ae;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+
+.error {
+  margin: 0;
+  color: var(--stop);
+  font-size: 14px;
+}
+
+.facts {
+  margin: 24px 0 0;
+  padding: 14px 0 0 18px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- buttons ---------- */
+
+button {
+  padding: 9px 14px;
+  background: #fff;
+  border: 1px solid #b9b7ae;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #f3f2ed;
+}
+
+button:disabled {
+  color: #a3a19a;
+  cursor: default;
+}
+
+button.primary {
+  background: #232422;
+  border-color: #232422;
+  color: #fff;
+  font-weight: 600;
+}
+
+button.primary:disabled {
+  background: #a8a7a1;
+  border-color: #a8a7a1;
+}
+
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--stop);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 14px;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #2f6db3;
+  outline-offset: 2px;
+}
+
+/* ---------- badge ---------- */
+
+.who {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.eid {
+  font: 700 28px/1 var(--mono);
+  letter-spacing: 0.02em;
+}
+
+.live {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.qr-box {
+  margin: 20px auto 0;
+  width: 100%;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.qr-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--rule);
+}
+
+.qr-wait {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #b9b7ae;
+  color: var(--muted);
+}
+
+.cycle {
+  height: 4px;
+  background: #e2e0d8;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.cycle-fill {
+  height: 100%;
+  background: #232422;
+  transform-origin: left center;
+  transition: transform 0.25s linear;
+}
+
+.refresh-line {
+  text-align: center;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.warn {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  background: #fbe9d0;
+  border-left: 3px solid #c98400;
+  font-size: 13.5px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.note {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  color: #45443f;
+}
+
+.blocked {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e4b4b0;
+  border-left: 4px solid var(--stop);
+  background: #fdf3f2;
+}
+
+.blocked p {
+  margin: 0 0 10px;
+}
+
+.blocked-title {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--stop);
+}
+
+.foot {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.foot dl {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 4px 10px;
+  margin: 0 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.foot dt {
+  color: var(--muted);
+}
+
+.foot dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
