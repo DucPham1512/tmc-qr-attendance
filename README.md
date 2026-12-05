@@ -127,6 +127,21 @@ After `npm run dev`, open:
 
 The React apps forward `/api/*` and `/health` to the API, so no CORS setup is needed during development.
 
+### Trying the flow in the browser (task C8)
+
+**Employee QR page (5174)** plays the employee's phone. Enter `E001`–`E004` to enrol: the site-api creates a key pair, keeps only the public key and hands the secret key to the page, which stores it in `localStorage` (the phone's key store). From then on the page signs a new QR token **in the browser** every 30 s (valid 60 s) with `DynamicQrGenerator`, using a clock synced to `GET /api/time` (`OffsetClock`). It also checks the credential status, so a revoked phone shows "Thẻ đã bị thu hồi" instead of a QR. Enrolling again revokes the previous credential (one valid phone per employee).
+
+**Kiosk simulator (5173)** has the gate screen on the left and the hardware around it on the right:
+
+| Panel | What it simulates |
+|---|---|
+| Cổng | Pick the lane; switch its turnstile to normal / jammed / unreachable (`/api/demo/gates/:id/fault`) |
+| Đầu đọc QR | A USB reader acting as a keyboard: paste a `TMC1.…` payload (button "Sao chép mã" on the QR page) and press Enter. The E001–E004 buttons take a fresh QR from the server-side demo phones. "Gửi lại cùng lần quét" resends the same `scanNonce` (idempotent retry), "Quét lại mã cũ" reuses the token with a new nonce (`QR_REPLAYED`), "Mã lạ" sends garbage (`MALFORMED_QR`) |
+| Cảm biến lối đi | The passage sensor. By default it reports PASSED 1.5 s after the gate opens; untick it and wait 10 s to see the server's NOT_PASSED timer make the record UNFULFILLED |
+| Bottom tabs | Security alerts, this month's attendance records, outbox / queue counters (polled every 2 s) |
+
+The kiosk screen shows the client-measured round trip; it turns red above 2 s (NFR-1). Both pages need `localhost` or https: browsers only expose Web Crypto there, and the token signature needs it.
+
 ### Demo scenarios (`npm run demo`)
 
 1. Normal check-in → green, response time ≤ 2 s, one CONFIRMED IN record
