@@ -89,23 +89,58 @@ input {
 .title {
   font-size: 21px;
   line-height: 1.25;
-  margin: 4px 0 8px;
+  margin: 4px 0 18px;
 }
 
-.lead {
-  margin: 0 0 20px;
+/* The (i) toggle in the app bar: the enrolment explanation stays out of the way until asked for. */
+.info-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 1.5px solid #a9a8a1;
+  border-radius: 50%;
+  background: transparent;
+  color: #f0efea;
+  font: italic 700 15px/1 Georgia, "Times New Roman", serif;
+  cursor: pointer;
+}
+
+.info-btn-on {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: #1c1c1a;
+}
+
+.info-panel {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--mark);
+  font-size: 14px;
   color: #45443f;
 }
+
+.info-panel p {
+  margin: 0 0 8px;
+}
+
+.info-panel ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.info-panel li + li {
+  margin-top: 4px;
+}
+
 
 .enrol {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.enrol label {
-  font-weight: 600;
-  font-size: 14px;
 }
 
 .enrol input {
@@ -123,15 +158,6 @@ input {
   font-size: 14px;
 }
 
-.facts {
-  margin: 24px 0 0;
-  padding: 14px 0 0 18px;
-  border-top: 1px solid var(--rule);
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
 /* ---------- buttons ---------- */
 
@@ -260,12 +286,6 @@ input:focus-visible {
   margin-top: 16px;
 }
 
-.note {
-  margin: 14px 0 0;
-  font-size: 13.5px;
-  color: #45443f;
-}
-
 .blocked {
   margin-top: 20px;
   padding: 16px;
@@ -289,21 +309,21 @@ input:focus-visible {
   padding-top: 24px;
 }
 
-.foot dl {
+.info-panel dl {
   display: grid;
   grid-template-columns: 96px 1fr;
   gap: 4px 10px;
-  margin: 0 0 14px;
-  padding-top: 12px;
+  margin: 10px 0 0;
+  padding-top: 10px;
   border-top: 1px solid var(--rule);
   font-size: 13px;
 }
 
-.foot dt {
+.info-panel dt {
   color: var(--muted);
 }
 
-.foot dd {
+.info-panel dd {
   margin: 0;
   overflow-wrap: anywhere;
 }

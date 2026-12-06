@@ -2,36 +2,36 @@
 import type { DenyReason } from "@tmc/domain";
 
 export const DENY_TEXT: Record<DenyReason, string> = {
-  MALFORMED_QR: "Không đọc được mã QR",
-  INVALID_SIGNATURE: "Mã QR không hợp lệ",
-  QR_EXPIRED: "Mã QR đã hết hạn, mở lại ứng dụng để lấy mã mới",
-  CREDENTIAL_NOT_FOUND: "Mã chưa được đăng ký trong hệ thống",
-  QR_REPLAYED: "Mã này đã được dùng rồi",
-  CREDENTIAL_REVOKED: "Mã đã bị thu hồi, liên hệ phòng Nhân sự",
-  CREDENTIAL_SUSPENDED: "Mã đang bị tạm khóa",
-  CREDENTIAL_EXPIRED: "Mã đã hết hiệu lực, cần cấp lại",
-  EMPLOYEE_INACTIVE: "Nhân viên không trong trạng thái làm việc",
-  ANTI_PASSBACK: "Lượt vào/ra không khớp lượt trước",
-  UNKNOWN_GATE: "Cổng chưa được cấu hình",
-  GATE_UNAVAILABLE: "Cổng tạm ngưng, vui lòng sang cổng khác",
-  TURNSTILE_FAILURE: "Lỗi bộ điều khiển cổng",
+  MALFORMED_QR: "Cannot read the QR code",
+  INVALID_SIGNATURE: "Invalid QR code",
+  QR_EXPIRED: "QR code expired, reopen the app for a new one",
+  CREDENTIAL_NOT_FOUND: "This code is not registered",
+  QR_REPLAYED: "This code has already been used",
+  CREDENTIAL_REVOKED: "Card revoked, please contact HR",
+  CREDENTIAL_SUSPENDED: "Card is suspended",
+  CREDENTIAL_EXPIRED: "Card expired, please re-enrol",
+  EMPLOYEE_INACTIVE: "Employee is not active",
+  ANTI_PASSBACK: "Entry/exit does not match your last scan",
+  UNKNOWN_GATE: "Gate is not configured",
+  GATE_UNAVAILABLE: "Gate unavailable, please use another gate",
+  TURNSTILE_FAILURE: "Turnstile controller error",
 };
 
 export const MODE_TEXT: Record<string, string> = {
-  ENTRY: "Lối vào",
-  EXIT: "Lối ra",
-  BIDIRECTIONAL: "Hai chiều",
+  ENTRY: "Entry",
+  EXIT: "Exit",
+  BIDIRECTIONAL: "Two-way",
 };
 
-export const DIRECTION_TEXT: Record<string, string> = { IN: "VÀO", OUT: "RA" };
+export const DIRECTION_TEXT: Record<string, string> = { IN: "IN", OUT: "OUT" };
 
 export const ANOMALY_TEXT: Record<string, string> = {
-  REVOKED_CREDENTIAL_SCAN: "Quét mã đã thu hồi",
-  REPLAYED_QR: "Mã QR bị dùng lại",
-  RAPID_SUCCESSIVE_SCAN: "Quét liên tiếp bất thường",
-  UNFULFILLED_PASSAGE: "Mở cổng nhưng không có người qua",
-  FORCED_OPEN: "Cổng bị mở cưỡng bức",
-  OFFLINE_ACCEPTANCE: "Chấp nhận khi mất kết nối",
+  REVOKED_CREDENTIAL_SCAN: "Scan with a revoked card",
+  REPLAYED_QR: "QR code reused",
+  RAPID_SUCCESSIVE_SCAN: "Unusually rapid scans",
+  UNFULFILLED_PASSAGE: "Gate opened but nobody passed",
+  FORCED_OPEN: "Gate forced open",
+  OFFLINE_ACCEPTANCE: "Accepted while offline",
 };
 
 export const pad2 = (n: number) => String(n).padStart(2, "0");

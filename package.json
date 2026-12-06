@@ -7,6 +7,7 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "dev": "concurrently -n api,kiosk,qr -c blue,green,magenta \"npm run dev -w @tmc/site-api\" \"npm run dev -w @tmc/kiosk\" \"npm run dev -w @tmc/employee-qr\"",
+    "start": "npm run build && concurrently -n api,kiosk,qr -c blue,green,magenta \"npm run start -w @tmc/site-api\" \"npm run preview -w @tmc/kiosk\" \"npm run preview -w @tmc/employee-qr\"",
     "dev:api": "npm run dev -w @tmc/site-api",
     "dev:kiosk": "npm run dev -w @tmc/kiosk",
     "dev:qr": "npm run dev -w @tmc/employee-qr",

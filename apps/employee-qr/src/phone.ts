@@ -52,7 +52,7 @@ async function call<T>(method: "GET" | "POST", path: string): Promise<T> {
   try {
     res = await fetch(path, { method });
   } catch {
-    throw new PhoneApiError(0, "NETWORK", "không kết nối được máy chủ");
+    throw new PhoneApiError(0, "NETWORK", "cannot reach the server");
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {

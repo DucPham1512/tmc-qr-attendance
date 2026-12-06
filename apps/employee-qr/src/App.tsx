@@ -23,27 +23,43 @@ const hms = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d
 
 export default function App() {
   const [phone, setPhone] = useState<StoredPhone | null>(loadPhone);
+  const [showInfo, setShowInfo] = useState(false);
 
   return (
     <div className="phone">
       <header className="appbar">
         <span className="brand">TMC</span>
-        <span>{phone ? "Thẻ ra vào" : "Kích hoạt thẻ"}</span>
+        <span>{phone ? "Access card" : "Activate card"}</span>
+        <button
+          type="button"
+          className={showInfo ? "info-btn info-btn-on" : "info-btn"}
+          onClick={() => setShowInfo((v) => !v)}
+          aria-expanded={showInfo}
+          aria-controls="page-info"
+          aria-label="Information"
+          title="Information"
+        >
+          i
+        </button>
       </header>
       {phone ? (
         <Badge
           key={phone.credentialId}
           phone={phone}
+          showInfo={showInfo}
           onForget={() => {
             forgetPhone();
             setPhone(null);
+            setShowInfo(false);
           }}
         />
       ) : (
         <Enrol
+          showInfo={showInfo}
           onDone={(p) => {
             savePhone(p);
             setPhone(p);
+            setShowInfo(false);
           }}
         />
       )}
@@ -53,7 +69,7 @@ export default function App() {
 
 // ---------------------------------------------------------------- enrolment
 
-function Enrol({ onDone }: { onDone: (phone: StoredPhone) => void }) {
+function Enrol({ showInfo, onDone }: { showInfo: boolean; onDone: (phone: StoredPhone) => void }) {
   const [employeeId, setEmployeeId] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -67,8 +83,8 @@ function Enrol({ onDone }: { onDone: (phone: StoredPhone) => void }) {
     try {
       onDone(await enrol(id));
     } catch (err) {
-      if (err instanceof PhoneApiError && err.status === 404) setError(`Không có nhân viên mã ${id}.`);
-      else if (err instanceof PhoneApiError && err.status === 409) setError(`Nhân viên ${id} không còn hoạt động, không thể cấp thẻ.`);
+      if (err instanceof PhoneApiError && err.status === 404) setError(`No employee with ID ${id}.`);
+      else if (err instanceof PhoneApiError && err.status === 409) setError(`Employee ${id} is no longer active, so no card can be issued.`);
       else setError(err instanceof PhoneApiError ? err.message : String(err));
     } finally {
       setSending(false);
@@ -77,14 +93,21 @@ function Enrol({ onDone }: { onDone: (phone: StoredPhone) => void }) {
 
   return (
     <main className="content">
-      <h1 className="title">Dùng điện thoại này làm thẻ ra vào</h1>
-      <p className="lead">
-        Máy sẽ nhận một khóa bí mật riêng, chỉ lưu trên máy này. Mã QR được tạo từ khóa đó ngay trên điện thoại, kể cả khi bạn đang đứng ở cổng.
-      </p>
+      <h1 className="title">Use this phone as your access card</h1>
+      {showInfo && (
+        <div id="page-info" className="info-panel">
+          <p>This phone receives its own secret key, stored only on this device. Your QR code is created from that key right on the phone, even while you stand at the gate.</p>
+          <ul>
+            <li>Each employee has one valid phone. Activating this phone disables the previous one.</li>
+            <li>Lost your phone? Tell HR so they can revoke the card straight away.</li>
+            <li className="muted">The demo needs no login. Available IDs: E001, E002, E003, E004.</li>
+          </ul>
+        </div>
+      )}
       <form onSubmit={submit} className="enrol">
-        <label htmlFor="eid">Mã nhân viên</label>
         <input
           id="eid"
+          aria-label="Employee ID"
           value={employeeId}
           onChange={(e) => setEmployeeId(e.target.value)}
           placeholder="VD: E001"
@@ -99,14 +122,9 @@ function Enrol({ onDone }: { onDone: (phone: StoredPhone) => void }) {
           </p>
         )}
         <button type="submit" className="primary" disabled={sending || !employeeId.trim()}>
-          {sending ? "Đang kích hoạt…" : "Kích hoạt"}
+          {sending ? "Activating…" : "Activate"}
         </button>
       </form>
-      <ul className="facts">
-        <li>Mỗi nhân viên chỉ có một điện thoại hợp lệ. Kích hoạt máy này sẽ vô hiệu hóa máy cũ.</li>
-        <li>Mất máy: báo phòng Nhân sự để thu hồi thẻ ngay.</li>
-        <li className="muted">Bản demo không yêu cầu đăng nhập. Mã có sẵn: E001, E002, E003, E004.</li>
-      </ul>
     </main>
   );
 }
@@ -115,7 +133,7 @@ function Enrol({ onDone }: { onDone: (phone: StoredPhone) => void }) {
 
 type Health = { kind: "ok" } | { kind: "blocked"; state: CredentialState; reason?: string } | { kind: "offline" };
 
-function Badge({ phone, onForget }: { phone: StoredPhone; onForget: () => void }) {
+function Badge({ phone, showInfo, onForget }: { phone: StoredPhone; showInfo: boolean; onForget: () => void }) {
   const [clock, setClock] = useState<OffsetClock | null>(null);
   const [clockSynced, setClockSynced] = useState(true);
   const [qr, setQr] = useState<GeneratedQr | null>(null);
@@ -195,18 +213,31 @@ function Badge({ phone, onForget }: { phone: StoredPhone; onForget: () => void }
       setCopied(true);
       setTimeout(() => setCopied(false), 1_500);
     } catch {
-      window.prompt("Sao chép mã:", qr.payload);
+      window.prompt("Copy the code:", qr.payload);
     }
   }
 
   return (
     <main className="content badge">
+      {showInfo && (
+        <div id="page-info" className="info-panel">
+          <p>Hold the screen up to the reader at the gate. Each code works once and expires after 60 seconds, so do not screenshot it or send it to anyone.</p>
+          <dl>
+            <dt>Card</dt>
+            <dd className="mono">{phone.credentialId}</dd>
+            <dt>Current code</dt>
+            <dd className="mono">{qr ? `…${qr.claims.tokenId.slice(-8)}` : "—"}</dd>
+            <dt>Activated</dt>
+            <dd>{new Date(phone.enrolledAt).toLocaleString("en-GB")}</dd>
+          </dl>
+        </div>
+      )}
       <div className="who">
         <div>
           <div className="eid">{phone.employeeId}</div>
-          <div className="muted small">Nhà máy Bình Dương</div>
+          <div className="muted small">TMC Manufacturing</div>
         </div>
-        <div className="live tabular" title="Giờ hệ thống, chạy liên tục: ảnh chụp màn hình sẽ đứng yên">
+        <div className="live tabular" title="Live system time: a screenshot would show it frozen">
           {hms(serverNow)}
         </div>
       </div>
@@ -216,41 +247,31 @@ function Badge({ phone, onForget }: { phone: StoredPhone; onForget: () => void }
       ) : (
         <>
           <div className="qr-box">
-            {qr ? <QRCodeSVG value={qr.payload} size={256} level="M" marginSize={4} title="Mã QR ra vào" /> : <div className="qr-wait">Đang tạo mã…</div>}
+            {qr ? <QRCodeSVG value={qr.payload} size={256} level="L" marginSize={4} title="Access QR code" /> : <div className="qr-wait">Generating code…</div>}
             <div className="cycle" aria-hidden>
               <div className="cycle-fill" style={{ transform: `scaleX(${fraction})` }} />
             </div>
           </div>
 
-          <p className="refresh-line tabular">{qr ? `Mã tự đổi sau ${left} giây` : " "}</p>
+          <p className="refresh-line tabular">{qr ? `New code in ${left} s` : " "}</p>
 
-          {!clockSynced && <p className="warn">Chưa đồng bộ được giờ với máy chủ. Nếu cổng báo “mã hết hạn”, hãy kiểm tra giờ trên điện thoại.</p>}
-          {health.kind === "offline" && <p className="warn">Không kiểm tra được trạng thái thẻ (mất mạng). Mã vẫn dùng được nếu thẻ còn hiệu lực.</p>}
+          {!clockSynced && <p className="warn">Could not sync the clock with the server. If the gate says “QR code expired”, check the time on your phone.</p>}
+          {health.kind === "offline" && <p className="warn">Could not check the card status (no network). The code still works if the card is valid.</p>}
 
           <div className="actions">
             <button type="button" onClick={() => void refresh()} disabled={!qr}>
-              Đổi mã ngay
+              New code now
             </button>
             <button type="button" onClick={() => void copy()} disabled={!qr}>
-              {copied ? "Đã sao chép" : "Sao chép mã"}
+              {copied ? "Copied" : "Copy code"}
             </button>
           </div>
-
-          <p className="note">Đưa màn hình vào đầu đọc ở cổng. Mỗi mã chỉ dùng được một lần và hết hạn sau 60 giây, không chụp lại hay gửi cho người khác.</p>
         </>
       )}
 
       <footer className="foot">
-        <dl>
-          <dt>Thẻ</dt>
-          <dd className="mono">{phone.credentialId}</dd>
-          <dt>Mã hiện tại</dt>
-          <dd className="mono">{qr ? `…${qr.claims.tokenId.slice(-8)}` : "—"}</dd>
-          <dt>Kích hoạt</dt>
-          <dd>{new Date(phone.enrolledAt).toLocaleString("vi-VN")}</dd>
-        </dl>
         <button type="button" className="link" onClick={onForget}>
-          Gỡ thẻ khỏi máy này
+          Remove card from this phone
         </button>
       </footer>
     </main>
@@ -259,18 +280,18 @@ function Badge({ phone, onForget }: { phone: StoredPhone; onForget: () => void }
 
 function Blocked({ health, onReenrol }: { health: Extract<Health, { kind: "blocked" }>; onReenrol: () => void }) {
   const title =
-    health.state === "REVOKED" ? "Thẻ đã bị thu hồi" : health.state === "SUSPENDED" ? "Thẻ đang bị tạm khóa" : "Máy chủ không nhận ra thẻ này";
+    health.state === "REVOKED" ? "This card has been revoked" : health.state === "SUSPENDED" ? "This card is suspended" : "The server does not recognise this card";
   const body =
     health.state === "UNKNOWN"
-      ? "Có thể máy chủ demo vừa khởi động lại và mất dữ liệu. Kích hoạt lại để nhận thẻ mới."
-      : "Cổng sẽ từ chối mã của máy này. Liên hệ phòng Nhân sự, hoặc kích hoạt lại nếu bạn vừa đổi điện thoại.";
+      ? "The demo server may have restarted and lost its data. Activate again to get a new card."
+      : "Gates will reject this phone's codes. Contact HR, or activate again if you just changed phones.";
   return (
     <div className="blocked" role="alert">
       <p className="blocked-title">{title}</p>
       <p>{body}</p>
-      {health.reason && <p className="muted small">Lý do: {health.reason}</p>}
+      {health.reason && <p className="muted small">Reason: {health.reason}</p>}
       <button type="button" className="primary" onClick={onReenrol}>
-        Kích hoạt lại
+        Activate again
       </button>
     </div>
   );

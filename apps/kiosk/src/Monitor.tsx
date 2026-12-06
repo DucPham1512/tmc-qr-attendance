@@ -52,30 +52,30 @@ export function Monitor({ refreshKey }: { refreshKey: number }) {
     <section className="monitor">
       <div className="tabs" role="tablist">
         <TabButton id="alerts" tab={tab} setTab={setTab}>
-          Cảnh báo an ninh <span className="count">{alerts.length}</span>
+          Security alerts <span className="count">{alerts.length}</span>
         </TabButton>
         <TabButton id="attendance" tab={tab} setTab={setTab}>
-          Chấm công {period.slice(5)}/{period.slice(0, 4)} <span className="count">{records.length}</span>
+          Attendance {period.slice(5)}/{period.slice(0, 4)} <span className="count">{records.length}</span>
         </TabButton>
         <TabButton id="pipeline" tab={tab} setTab={setTab}>
-          Hàng đợi sự kiện {pendingOutbox > 0 && <span className="count count-warn">{pendingOutbox} chờ</span>}
+          Event queue {pendingOutbox > 0 && <span className="count count-warn">{pendingOutbox} pending</span>}
         </TabButton>
-        {failed && <span className="tabs-note">mất kết nối site-api, đang thử lại…</span>}
+        {failed && <span className="tabs-note">lost connection to site-api, retrying…</span>}
       </div>
 
       {tab === "alerts" && (
         <table className="grid">
           <thead>
             <tr>
-              <th style={{ width: 110 }}>Lúc</th>
-              <th style={{ width: 90 }}>Mức</th>
-              <th>Sự việc</th>
-              <th style={{ width: 70 }}>Cổng</th>
-              <th style={{ width: 70 }}>NV</th>
+              <th style={{ width: 110 }}>Time</th>
+              <th style={{ width: 90 }}>Severity</th>
+              <th>Event</th>
+              <th style={{ width: 70 }}>Gate</th>
+              <th style={{ width: 80 }}>Employee</th>
             </tr>
           </thead>
           <tbody>
-            {alerts.length === 0 && <EmptyRow cols={5}>Chưa có cảnh báo nào trong phiên này.</EmptyRow>}
+            {alerts.length === 0 && <EmptyRow cols={5}>No alerts in this session yet.</EmptyRow>}
             {alerts.map((a) => (
               <tr key={`${a.eventId}|${a.anomaly.type}`}>
                 <td className="tabular">{dayTime(a.raisedAt)}</td>
@@ -98,22 +98,22 @@ export function Monitor({ refreshKey }: { refreshKey: number }) {
         <table className="grid">
           <thead>
             <tr>
-              <th style={{ width: 110 }}>Thời điểm</th>
-              <th style={{ width: 70 }}>NV</th>
-              <th style={{ width: 70 }}>Cổng</th>
-              <th style={{ width: 60 }}>Hướng</th>
-              <th>Trạng thái</th>
+              <th style={{ width: 110 }}>Time</th>
+              <th style={{ width: 80 }}>Employee</th>
+              <th style={{ width: 70 }}>Gate</th>
+              <th style={{ width: 60 }}>Direction</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            {records.length === 0 && <EmptyRow cols={5}>Tháng này chưa có bản ghi chấm công.</EmptyRow>}
+            {records.length === 0 && <EmptyRow cols={5}>No attendance records this month yet.</EmptyRow>}
             {records.map((r) => (
               <tr key={r.id}>
                 <td className="tabular">{dayTime(r.occurredAt)}</td>
                 <td className="mono">{r.employeeId}</td>
                 <td className="mono">{r.gateId}</td>
                 <td>{DIRECTION_TEXT[r.direction] ?? r.direction}</td>
-                <td>{r.status === "CONFIRMED" ? "Đã xác nhận" : <span className="warn-text">Không qua cổng (UNFULFILLED)</span>}</td>
+                <td>{r.status === "CONFIRMED" ? "Confirmed" : <span className="warn-text">Did not pass (UNFULFILLED)</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -132,14 +132,14 @@ export function Monitor({ refreshKey }: { refreshKey: number }) {
               ))}
             </dd>
             {Object.entries(pipeline.queues).map(([name, q]) => (
-              <DlRow key={name} label={`Hàng "${name}"`} value={`đang chờ ${q.pending} · dead-letter ${q.deadLetters}`} warn={q.deadLetters > 0} />
+              <DlRow key={name} label={`Queue "${name}"`} value={`pending ${q.pending} · dead-letter ${q.deadLetters}`} warn={q.deadLetters > 0} />
             ))}
-            <dt>Chờ cảm biến</dt>
-            <dd className="tabular">{pipeline.pendingPassages} lượt mở cổng đang đợi tín hiệu qua cổng</dd>
+            <dt>Awaiting sensor</dt>
+            <dd className="tabular">{pipeline.pendingPassages} gate openings waiting for a passage signal</dd>
           </dl>
           <p className="muted small">
-            Sự kiện được ghi vào outbox trước khi mở cổng. Nếu broker mất kết nối, cổng vẫn mở và sự kiện nằm ở trạng thái PENDING cho tới khi
-            relay gửi lại được, nên không mất bản ghi chấm công.
+            Events are written to the outbox before the gate opens. If the broker is unreachable, the gate still opens and the event stays PENDING
+            until the relay delivers it, so no attendance record is lost.
           </p>
         </div>
       )}
